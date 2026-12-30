@@ -6,6 +6,8 @@ import { clamp, lerp, wrap } from '../world/maths.js';
 import { EDGE, RIM } from '../world/world.js';
 
 const SMALL_CLIMB = 0.35; // metres up per metre forward
+const STEEPEST = 1.5; // the same, for the steepest bank a player's tank gets up
+const SLOWEST = 0.32; // share of its speed it always keeps on a climb
 
 /** The hills around the outside of the map. Player tanks can climb them however steep they are. */
 const inOuterHills = (p) => Math.max(Math.abs(p.x), Math.abs(p.z)) > EDGE - 60;
@@ -199,7 +201,7 @@ export const tankMethods = {
   canEnter(tank, x, z) {
     const step = this.surfaceFor(tank, x, z) - this.surfaceFor(tank, tank.x, tank.z);
     const rise = step / (Math.hypot(x - tank.x, z - tank.z) || 1);
-    const climbs = rise <= 1.15 || inOuterHills(tank) || (step < 3 && this.world.onBridge(x, z));
+    const climbs = rise <= STEEPEST || inOuterHills(tank) || (step < 3 && this.world.onBridge(x, z));
     return climbs && !this.tooDeep(tank, x, z);
   },
 
@@ -233,7 +235,7 @@ export const tankMethods = {
       this.mudSlows(road || world.onBridge(tank.x, tank.z)) *
       lerp(1, 0.68, world.forestAt(tank.x, tank.z)) *
       this.waterDrag(tank) *
-      Math.max(onSlope(grade), inOuterHills(tank) ? 0.35 : 0.12);
+      Math.max(onSlope(grade), SLOWEST);
     tank.speed = approach(
       tank.speed,
       want,

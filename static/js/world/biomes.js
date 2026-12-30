@@ -144,7 +144,12 @@ export const biomeMethods = {
     let y = h;
     const rocky = share('highland');
     if (rocky) {
-      y += rocky * (Math.max(0, crest(135, 7)) ** 3 * 34 + Math.max(0, crest(48, 21)) ** 2 * 7 - 9);
+      // rounded ridges, with a low pass through them every hundred metres or so
+      const ridge = (size, shift) =>
+        Math.max(0, 1.2 - Math.hypot(n.at(x / size + shift, z / size), 0.14) * 1.6);
+      const pass = smooth(-0.05, 0.3, n.at(x / 62 + 31, z / 62));
+      y = lerp(y, 12 + (y - 12) * 0.75, rocky);
+      y += rocky * (ridge(150, 7) ** 2 * 21 * (1 - pass * 0.8) + ridge(60, 21) ** 2 * 3 - 7);
     }
     const snowy = share('snow');
     if (snowy) {
