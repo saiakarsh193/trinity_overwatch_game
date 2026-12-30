@@ -15,7 +15,9 @@ export const CELL = 4;
 
 export const N = (HALF * 2) / CELL;
 
-export const EDGE = 930; // metres. Vehicles stay inside EDGE
+export const EDGE = 930; // metres. Bases, sectors, finds and enemy routes stay inside this
+
+export const RIM = HALF - 4; // players can go this far: to the end of the land
 
 export const FN = 256;
 

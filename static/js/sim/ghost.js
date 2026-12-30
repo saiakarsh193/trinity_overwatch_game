@@ -67,7 +67,7 @@ export const ghostMethods = {
   /** The jammer ghost's weapons: a heavy machine gun and a small unguided missile, which one-shots jammers and SAM launchers. Neither needs the laser. */
   updateGhostWeapons(ghost, input, dt, muzzle, aimDir, onHook, refuseOnHook) {
     if ((input.fire || input.down.lb) && ghost.mgCooldown <= 0) {
-      ghost.heat += 0.03 * this.gunPace * ghost.heatRate;
+      ghost.heat += 0.0283 * this.gunPace * ghost.heatRate;
       this.spaceShots(ghost, 0.067);
       if (ghost.heat > 1) {
         ghost.mgCooldown = 1.4;
@@ -83,13 +83,13 @@ export const ghostMethods = {
       this.shoot(ghost, mgMuzzle, this.gunAimPoint(ghost, mgMuzzle, SPEED.heavyMg), {
         kind: 'auto',
         range: RANGE.heavyMg,
-        dmg: 15 * ghost.gunPower,
+        dmg: 4.05 * ghost.gunPower,
         v: SPEED.heavyMg,
         spread: 0.005,
       });
       ghost.loud = 1;
     }
-    ghost.heat = Math.max(0, ghost.heat - dt * 0.3);
+    ghost.heat = Math.max(0, ghost.heat - dt * 0.2);
     ghost.loud = Math.max(0, (ghost.loud || 0) - dt * 0.6);
     if (input.hit.rb || input.hit.r3) {
       onHook ? refuseOnHook() : this.fireSmallMissile(ghost, muzzle, null, aimDir);

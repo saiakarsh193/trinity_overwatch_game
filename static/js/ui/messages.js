@@ -1,6 +1,7 @@
 // HUD: messages and warnings.
 import { WEATHER } from '../sim/config.js';
 import { flat } from '../sim/geometry.js';
+import { RIM } from '../world/world.js';
 import { FOE, INK, PAL, PLATE, WARN } from './colors.js';
 
 export const messageMethods = {
@@ -69,6 +70,9 @@ export const messageMethods = {
     const say = (t, c = FOE) => blink && this.sign(t, width / 2, y, em * 2.1, c);
     if (unit.hp <= 0) {
       return;
+    }
+    if (Math.max(Math.abs(unit.x), Math.abs(unit.z)) > RIM - 2) {
+      this.sign('Edge of the battlefield. Turn back', width / 2, y + em * 4, em * 2.1, INK);
     }
     if (kind === 'hawk') {
       if (game.missiles.some((m) => m.foe && m.target === unit)) {

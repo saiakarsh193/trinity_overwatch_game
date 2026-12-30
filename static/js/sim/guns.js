@@ -52,9 +52,12 @@ export const gunMethods = {
       shot.px = shot.x;
       shot.py = shot.y;
       shot.pz = shot.z;
-      shot.x += shot.vx * dt;
-      shot.y += shot.vy * dt;
-      shot.z += shot.vz * dt;
+      // the last step is cut short, so a shot never goes past its range
+      const travel = Math.hypot(shot.vx, shot.vy, shot.vz) * dt;
+      const step = dt * Math.min(1, shot.left / travel);
+      shot.x += shot.vx * step;
+      shot.y += shot.vy * step;
+      shot.z += shot.vz * step;
       if (this.stoppedByGuards(shot)) {
         shot.done = true;
         continue;
@@ -81,7 +84,7 @@ export const gunMethods = {
         }
       }
       if (!end) {
-        if ((shot.left -= Math.hypot(shot.vx, shot.vy, shot.vz) * dt) <= 0) {
+        if ((shot.left -= travel) <= 0) {
           shot.done = true;
           if (shot.kind === 'cannon' || shot.kind === 'rocket') {
             this.emit('blast', { p: V3(shot.x, shot.y, shot.z), r: 1.6, air: true });

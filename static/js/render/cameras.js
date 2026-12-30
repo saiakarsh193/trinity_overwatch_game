@@ -119,6 +119,9 @@ export const cameraMethods = {
 
   /** Light columns and sector borders as this player should see them. */
   showBeacons(unit, camera, hot) {
+    if (this.border) {
+      this.border.visible = !hot;
+    }
     for (const { m, t } of this.beacons || []) {
       const far = Math.hypot(m.position.x - camera.position.x, m.position.z - camera.position.z);
       const goal = this.game.goal === t;

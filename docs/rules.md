@@ -20,20 +20,21 @@ The short version is in the [README](../README.md). Most numbers here are set in
 
 ## Players and teamwork
 
-- **Ghost (third player):** enemies cannot detect it unless a ground enemy of any kind is within 25 m (at once) or within 35 m for 2 seconds. Aircraft never notice it. Being spotted, or firing its gun or a missile, widens that to 100 m, at once, for 10 seconds. Rings around the Ghost, on the ground and on its maps, show both distances. With it in play, only the Ghost can hack towers and destroy jammers and SAM launchers, with its machine gun or small missiles, and there is no escort tank. Without it, any gun can. It floats, so it can cross deep water anywhere.
+- **Ghost (third player):** enemies cannot detect it unless a ground enemy of any kind is within 25 m (at once) or within 35 m for 2 seconds. Aircraft never notice it. Being spotted, or firing its gun or a missile, widens that to 70 m, at once, for 10 seconds. Rings around the Ghost, on the ground and on its maps, show both distances. With it in play, only the Ghost can hack towers and destroy jammers and SAM launchers, with its machine gun or small missiles, and there is no escort tank. Without it, any gun can. It floats, so it can cross deep water anywhere.
 - **Shared sensors:** tank radar gives rough positions, the helicopter's sight gives exact ones. A target sensed by both is *fused* (yellow): the laser settles twice as fast and missiles do 50% more damage.
 - **Look after each other:** the helicopter rearms and repairs beside a tank or at a friendly base, carries supply crates, and can airlift a tank (on the hook, only its guns work).
 - **Marks and ping wheel:** tap D-pad down (G) to mark what you are looking at. Hold it, choose with the right stick and let go to send: attack this, help me, meet here or fall back.
 - **Upgrades:** after each captured sector, every player picks one of three for their own vehicle. D-pad left or right opens the cards, D-pad down takes one (keyboard: 1, 2 or 3). None of them adds missile or bullet capacity.
 - **Escorts:** at most one escort tank and one drone, both from hidden finds. The escort trails behind the tank and holds or follows when you press the right stick (V); with a Ghost, that find adds armour instead. The drone flies beside the helicopter and shoots its target first. Lost ones are replaced (the tank after 120 seconds, the drone after 75).
+- **Edge of the map:** a white line marks the end of the land, and every vehicle can go right up to it. Player tanks can climb the outer hills however steep they are.
 - **Water:** tanks can drive into the shallows, up to 2.2 m deep, but go slower there. Deep water still stops them, so cross at bridges or by airlift. The Ghost floats and crosses anywhere.
 
 ## Weapons
 
 - **Missiles:** there is no minimum distance, and they reach 450 m from the tank, shown as a circle on the tank player's own maps. Keep the laser on until impact. The laser needs a hacked tower and no jammers in the target's sector. Jammers also block shared sightings within 300 m, only inside their own sector.
-- **Small missiles:** the helicopter carries the same four as the Ghost, fired by pressing the right stick (V). They fly straight to the crosshair, reach 450 m and need no laser.
+- **Small missiles:** the helicopter carries four and the Ghost three. They are fired by pressing the right stick (V). They fly straight to the crosshair, reach 450 m and need no laser.
 - **Anti-air:** the tank locks aircraft near its crosshair, then the missile button fires an anti-air missile from a separate rack.
-- **Gun ranges:** helicopter gun 400 m, tank cannon 480 m, every machine gun on the ground 150 m (tank, Ghost, enemy gun trucks and armoured cars), Ghost missile 450 m. Guns correct for gravity, so aim straight at the target.
+- **Gun ranges:** helicopter gun 400 m, tank cannon 480 m, Ghost machine gun 75 m, every other machine gun on the ground 150 m (tank, enemy gun trucks and armoured cars), Ghost missile 450 m. Guns correct for gravity, so aim straight at the target.
 - **Auto-lock:** A / ✕ (F) holds any player's sight on the enemy nearest the crosshair, and the guns lead it. Press again or push the right stick hard to let go.
 
 ## Enemies

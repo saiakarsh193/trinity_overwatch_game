@@ -3,7 +3,25 @@ import { AIR, FLOAT, OUTPOST_RATE, RANGE, SPEED, WADE } from './config.js';
 import { order } from './escorts.js';
 import { V3, approach, dirOf, flat, turnTo } from './geometry.js';
 import { clamp, lerp, wrap } from '../world/maths.js';
-import { EDGE } from '../world/world.js';
+import { EDGE, RIM } from '../world/world.js';
+
+const SMALL_CLIMB = 0.35; // metres up per metre forward
+
+/** The hills around the outside of the map. Player tanks can climb them however steep they are. */
+const inOuterHills = (p) => Math.max(Math.abs(p.x), Math.abs(p.z)) > EDGE - 60;
+
+/** Share of its speed a tank keeps on a slope. Small climbs cost little, steep ones a lot; downhill is faster. */
+function onSlope(grade) {
+  if (grade < 0) {
+    return Math.min(1.2, 1.05 - grade * 1.15);
+  }
+  return 1.05 - Math.min(grade, SMALL_CLIMB) * 0.25 - Math.max(0, grade - SMALL_CLIMB) * 1.5;
+}
+
+const keepOnMap = (p) => {
+  p.x = clamp(p.x, -RIM, RIM);
+  p.z = clamp(p.z, -RIM, RIM);
+};
 
 export const tankMethods = {
   updateTank(tank, input, dt) {
@@ -177,12 +195,12 @@ export const tankMethods = {
       : lerp(1, 0.45, clamp(depth / WADE, 0, 1));
   },
 
-  /** Can the tank move from where it is to this point: not too deep, too steep or off the map? */
+  /** Can the tank move from where it is to this point: not too deep or too steep? */
   canEnter(tank, x, z) {
     const step = this.surfaceFor(tank, x, z) - this.surfaceFor(tank, tank.x, tank.z);
     const rise = step / (Math.hypot(x - tank.x, z - tank.z) || 1);
-    const climbs = rise <= 1.15 || (step < 3 && this.world.onBridge(x, z));
-    return climbs && !this.tooDeep(tank, x, z) && Math.max(Math.abs(x), Math.abs(z)) <= EDGE;
+    const climbs = rise <= 1.15 || inOuterHills(tank) || (step < 3 && this.world.onBridge(x, z));
+    return climbs && !this.tooDeep(tank, x, z);
   },
 
   /** Steering, speed, slopes, collisions and trees. */
@@ -215,7 +233,7 @@ export const tankMethods = {
       this.mudSlows(road || world.onBridge(tank.x, tank.z)) *
       lerp(1, 0.68, world.forestAt(tank.x, tank.z)) *
       this.waterDrag(tank) *
-      clamp(1.05 - grade * 1.15, 0.12, 1.2);
+      Math.max(onSlope(grade), inOuterHills(tank) ? 0.35 : 0.12);
     tank.speed = approach(
       tank.speed,
       want,
@@ -229,6 +247,13 @@ export const tankMethods = {
     };
     if (world.pushOut(p, 3)) {
       tank.speed *= 1 - dt * 2;
+    }
+    // the edge of the map stops a tank that drives straight at it, and lets it slide along otherwise
+    const over = Math.hypot(p.x - clamp(p.x, -RIM, RIM), p.z - clamp(p.z, -RIM, RIM));
+    if (over > 0) {
+      const headOn = Math.min(1, over / (Math.abs(tank.speed) * dt || 1));
+      tank.speed *= 1 - Math.min(1, dt * 10 * headOn ** 4);
+      keepOnMap(p);
     }
     if (this.canEnter(tank, p.x, p.z)) {
       tank.x = p.x;
@@ -300,6 +325,7 @@ export const tankMethods = {
         }
       }
     }
+    keepOnMap(tank); // whatever pushed it
     if (this.tooDeep(tank, tank.x, tank.z)) {
       const p = world.spot(tank.x, tank.z, 0, 90);
       tank.x = p.x;

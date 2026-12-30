@@ -2,7 +2,7 @@
 import { flat } from '../sim/geometry.js';
 import { DIM, FOE, INK, LASER, PAL, WARN } from './colors.js';
 import { clamp } from '../world/maths.js';
-import { EDGE, HALF } from '../world/world.js';
+import { HALF, RIM } from '../world/world.js';
 
 /** The cursor settles on an icon this close to it, in text units, and slows down on the way over one. */
 const SNAP = 2.8;
@@ -22,8 +22,8 @@ export const fullMapMethods = {
   /** Maps open on the whole battlefield with the cursor on the player. */
   startMap(kind, unit) {
     this.cursors[kind] = {
-      x: clamp(unit.x, -EDGE, EDGE),
-      z: clamp(unit.z, -EDGE, EDGE),
+      x: clamp(unit.x, -RIM, RIM),
+      z: clamp(unit.z, -RIM, RIM),
       zoom: 1,
       s: 0.3,
       legend: false,
@@ -57,8 +57,8 @@ export const fullMapMethods = {
     const px = input.mouse || [0, 0];
     const icon = this.settle(view, Math.hypot(...input.move) > 0.15 || px[0] || px[1], dt);
     const k = ((icon ? 0.5 : 1) * 760 * dt) / view.zoom ** 0.8;
-    view.x = clamp(view.x + input.move[0] * k + px[0] / view.s, -EDGE, EDGE);
-    view.z = clamp(view.z + input.move[1] * k + px[1] / view.s, -EDGE, EDGE);
+    view.x = clamp(view.x + input.move[0] * k + px[0] / view.s, -RIM, RIM);
+    view.z = clamp(view.z + input.move[1] * k + px[1] / view.s, -RIM, RIM);
     const triggers = (input.fire && !input.down.click ? 1 : 0) - (input.item ? 1 : 0);
     const stick = view.legend ? 0 : -input.aim[1];
     view.zoom = clamp(view.zoom * Math.exp(clamp(triggers + stick, -1, 1) * 1.9 * dt), 1, 6);

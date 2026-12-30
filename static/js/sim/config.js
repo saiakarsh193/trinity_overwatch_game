@@ -6,12 +6,12 @@ export const STEALTH = {
   near: 25,
   far: 35,
   seconds: 2,
-  heard: 100,
+  heard: 70,
   heardFor: 10,
 };
 
 /** How far each player weapon reaches, in metres. Shells and bullets stop there. missile: the tank's laser-guided missiles, measured from the tank. */
-export const RANGE = { hawk: 400, mg: 150, cannon: 480, heavyMg: 150, rocket: 450, missile: 450 };
+export const RANGE = { hawk: 400, mg: 150, cannon: 480, heavyMg: 75, rocket: 450, missile: 450 };
 
 /** Muzzle speeds in m/s. Slow enough to see rounds arc; the guns elevate and lead by themselves, so the crosshair still marks the hit. */
 export const SPEED = { hawk: 430, mg: 400, cannon: 230, heavyMg: 440, rocket: 190 };
@@ -21,10 +21,10 @@ export const CEILING = 450;
 /** Tank's anti-air missile. Lock and reload in seconds. */
 export const AIR = { range: 900, lock: 1, dmg: 520, reload: 14, max: 4 };
 
-/** Small missile of the Ghost and the helicopter. It flies straight, needs no laser. From the Ghost it destroys a jammer or SAM launcher in one hit. load: seconds each. */
+/** Small missile of the Ghost and the helicopter. It flies straight, needs no laser. From the Ghost it destroys a jammer or SAM launcher in one hit. load: seconds each. max: how many the helicopter carries. */
 export const SMALL_MISSILE = { dmg: 260, splash: 5, wait: 0.8, load: 7, max: 4 };
 
-/** Player tanks. turn, aim: hull and turret speed. load: seconds per missile. */
+/** Player tanks. turn, aim: hull and turret speed. load: seconds per missile. rack: missiles carried. */
 export const TANKS = {
   hammer: {
     hp: 1000,
@@ -36,6 +36,7 @@ export const TANKS = {
     r: 3.3,
     h: 1.6,
     load: 15,
+    rack: 4,
     v: SPEED.cannon,
     range: RANGE.cannon,
     high: 3.7,
@@ -50,6 +51,7 @@ export const TANKS = {
     r: 2.6,
     h: 1.3,
     load: SMALL_MISSILE.load,
+    rack: 3,
     v: SPEED.rocket,
     range: RANGE.rocket,
     high: 3,

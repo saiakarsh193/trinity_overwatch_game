@@ -2,7 +2,7 @@
 import { CEILING, FLARES, OUTPOST_RATE, RANGE, SMALL_MISSILE, SPEED } from './config.js';
 import { V3, approach, dist, flat } from './geometry.js';
 import { clamp, lerp, wrap } from '../world/maths.js';
-import { EDGE } from '../world/world.js';
+import { RIM } from '../world/world.js';
 
 export const helicopterMethods = {
   updateHelicopter(heli, input, dt) {
@@ -146,8 +146,8 @@ export const helicopterMethods = {
       ((input.down.rb ? 1 : 0) - (input.down.lb ? 1 : 0)) * 22 * (heli.hook ? 0.75 : 1),
       1 - Math.exp(-dt * 2.4),
     );
-    heli.x = clamp(heli.x + heli.vx * dt, -EDGE - 30, EDGE + 30);
-    heli.z = clamp(heli.z + heli.vz * dt, -EDGE - 30, EDGE + 30);
+    heli.x = clamp(heli.x + heli.vx * dt, -RIM, RIM);
+    heli.z = clamp(heli.z + heli.vz * dt, -RIM, RIM);
     heli.y += heli.vy * dt;
     const ground = Math.max(
       0,
