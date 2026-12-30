@@ -99,9 +99,6 @@ article .inv:empty { display: none; }
 #pad .grip { fill: url(#grip); opacity: .75; }
 #pad .btn { stroke: #0d1114; stroke-width: 1.2; }
 #pad .trig { fill: url(#grey); }
-#pad .pull { fill: url(#pull); }
-#pad .ridges { fill: url(#ridge); opacity: .6; }
-#pad .on .pull { opacity: .3; }
 #pad .bump { fill: url(#grey); }
 #pad .shine { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; opacity: .3; }
 #pad .well { fill: #b4bac0; stroke: #8d959c; stroke-width: 1.5; }

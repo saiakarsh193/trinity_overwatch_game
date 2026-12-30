@@ -25,22 +25,6 @@ const PADS = {
 
 const FACE = { y: [118, 151], b: [147, 180], a: [118, 209], x: [89, 180] };
 
-/** The right trigger, seen from the front: its outline, the face a finger rests on, and the light on its top edge. */
-const TRIGGERS = {
-  xbox: {
-    outline: 'M90 118 C89 98 92 83 101 74 C111 64 138 62 152 71 C167 81 175 102 180 134Z',
-    face: 'M101 116 C100 100 103 89 110 82 C119 75 137 74 147 81 C158 89 165 104 169 124Z',
-    edge: 'M104 75 C114 67 137 65 150 73 C158 78 164 87 168 97',
-    ridged: true,
-  },
-  sony: {
-    outline: 'M86 118 C84 94 86 75 95 66 C106 57 144 56 158 65 C171 75 177 100 181 134Z',
-    face: 'M97 116 C95 98 97 84 103 77 C112 70 142 70 151 77 C161 86 166 104 170 124Z',
-    edge: 'M98 67 C110 60 142 59 155 67 C163 73 168 84 171 95',
-    ridged: false,
-  },
-};
-
 const RS = [58, 250];
 
 const MID = 450;
@@ -52,8 +36,9 @@ export function diagram(does, kind, known) {
   const X = (dx) => MID + dx;
   const flip = (d) => `<g transform="translate(${MID} 0) scale(-1 1)">${d}</g>`;
   const put = (d) => `<g transform="translate(${MID} 0)">${d}</g>`;
-  const { outline, face: pull, edge, ridged } = TRIGGERS[kind];
-  const trigger = `<path class="btn trig" d="${outline}"/><path class="pull" d="${pull}"/>${ridged ? `<path class="ridges" d="${pull}"/>` : ''}<path class="shine" d="${edge}"/>`;
+  // a rounded tab standing up behind the bumper
+  const trigger =
+    '<path class="btn trig" d="M113 114 L113 82 Q113 72 123 72 L144 72 Q154 72 154 82 L154 122Z"/><path class="shine" d="M119 78 Q120 77 123 77 L144 77 Q147 77 148 78"/>';
   const bumper =
     '<path class="btn bump" d="M58 122 L63 102 C66 95 74 93 88 93 C118 92 146 97 161 109 C172 118 180 132 186 150Z"/><path class="shine" d="M72 100 C104 96 140 100 157 113"/>';
   const half =
@@ -81,7 +66,7 @@ export function diagram(does, kind, known) {
   // Leads: where each line leaves its control, then its label height
   const [lx, ly] = P.ls;
   const from = {
-    lt: [[-163, 84]],
+    lt: [[-154, 86]],
     lb: [[-168, 122]],
     back: sony
       ? [
@@ -95,7 +80,7 @@ export function diagram(does, kind, known) {
     ls: [[lx - 27, sony ? ly + 14 : ly]],
     map: [[dx - 9, dy - 21]],
     order: [[dx - 9, dy + 21]],
-    rt: [[163, 84]],
+    rt: [[154, 86]],
     rb: [[168, 122]],
     start: sony
       ? [
@@ -155,7 +140,7 @@ export function diagram(does, kind, known) {
     .join('');
   return `<svg viewBox="-60 30 1020 392" role="img" aria-label="${sony ? 'PlayStation' : 'Xbox'} controller with the job of each button">
   <defs><linearGradient id="shell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6f7f9"/><stop offset=".55" stop-color="#d8dce0"/><stop offset="1" stop-color="#a5acb3"/></linearGradient><linearGradient id="grey" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a838b"/><stop offset="1" stop-color="#434b52"/></linearGradient><radialGradient id="ink" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#4a5158"/><stop offset="1" stop-color="#14181c"/></radialGradient><radialGradient id="dish" cx=".5" cy=".65" r=".7"><stop offset="0" stop-color="#484f56"/><stop offset="1" stop-color="#191d21"/></radialGradient>
-  <pattern id="grip" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="2.5" cy="2.5" r=".9" fill="#7c858c"/></pattern><pattern id="ridge" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="3" cy="3" r="1.1" fill="#9aa3ab"/></pattern><linearGradient id="pull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#343b41"/><stop offset="1" stop-color="#6d767e"/></linearGradient><clipPath id="hull"><path d="${body}"/></clipPath></defs>
+  <pattern id="grip" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="2.5" cy="2.5" r=".9" fill="#7c858c"/></pattern><clipPath id="hull"><path d="${body}"/></clipPath></defs>
   <g data-b="rt">${put(trigger)}</g><g data-b="lt">${flip(trigger)}</g><g data-b="rb">${put(bumper)}</g><g data-b="lb">${flip(bumper)}</g>
   ${put(`<path class="shell" d="${body}"/><g clip-path="url(#hull)"><path class="grip" d="M196 236 C188 290 176 330 150 372 L170 430 L250 430 L250 236Z"/><path class="grip" d="M-196 236 C-188 290 -176 330 -150 372 L-170 430 L-250 430 L-250 236Z"/><path class="rim" d="${body}"/></g>`)}
   ${centre}${stick('ls', P.ls)}${stick('rs', RS)}<circle class="well" cx="${X(dx)}" cy="${dy}" r="37"/>${arm('map', 0)}${arm('', 90)}${arm('order', 180)}${arm('', 270)}${small('back', P.back)}${small('start', P.start)}${face}${lead}</svg>`;
