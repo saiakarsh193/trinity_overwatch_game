@@ -44,7 +44,7 @@ const REWARDS = {
     if (!game.ghost) {
       return both;
     }
-    game.ghost.heatRate *= 0.86; // about 6 seconds of fire instead of 4.5, as it also cools while firing
+    game.ghost.heatRate *= 0.922; // about 5.2 seconds of fire instead of 4.5, as it also cools while firing
     game.ghost.heat = 0;
     return `${both}, slower overheating for the Ghost`;
   },
