@@ -1,0 +1,418 @@
+// Draws the battlefield: ground, water, forests, grass and bridges. Each camera gets its own level of detail.
+import * as THREE from 'three';
+import { mergeMeshes } from '../models/shapes.js';
+import { CH, CN, CS, canvas, flatIndex, groundMaterial, paintGround, tex } from './ground.js';
+import { even, grassGeo, grassMaterial, impostors, plantAtlas, plants, uClear, uTime } from './plants.js';
+import { TIMES, skyMesh } from './sky.js';
+import { paintMap } from './tactical-map.js';
+import { clamp, lerp, rng, smooth } from '../world/maths.js';
+import { Noise } from '../world/noise.js';
+import { CELL, HALF, N, RAMP } from '../world/world.js';
+
+const C = new THREE.Color();
+const S = new THREE.Vector3();
+const E = new THREE.Euler();
+const Q = new THREE.Quaternion();
+const V = new THREE.Vector3();
+const M = new THREE.Matrix4();
+let shared = null; // plant shapes and photos are the same for every map
+
+export class Landscape {
+  constructor(world, scene, renderer) {
+    const t = TIMES.day; // the ground is painted for daylight, the stage dims it later
+    this.w = world;
+    this.scene = scene;
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    this.sunDir = new THREE.Vector3(...t.sun).normalize();
+    this.trash = [];
+    if (!shared) {
+      const geos = plants();
+      const near = new THREE.MeshLambertMaterial({
+        map: plantAtlas(),
+        alphaTest: 0.35,
+        side: THREE.DoubleSide,
+      });
+      const [far, rt] = impostors(renderer, geos, near);
+      const farMat = new THREE.MeshLambertMaterial({
+        map: rt.texture,
+        alphaTest: 0.4,
+        side: THREE.DoubleSide,
+      });
+      farMat.onBeforeCompile = even;
+      near.onBeforeCompile = (s) => {
+        even(s);
+        s.uniforms.uTime = uTime;
+        s.uniforms.uClear = uClear;
+        s.fragmentShader = s.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uClear;')
+          .replace(
+            '#include <map_fragment>',
+            '#include <map_fragment>\nfloat thin = smoothstep(uClear * 1.15, uClear * .8, length(vViewPosition)); if (thin > .03 + .94 * fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .00584))))) discard;',
+          );
+        s.vertexShader = s.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uTime;')
+          .replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\ntransformed.x += sin(uTime * 1.3 + instanceMatrix[3].x * .3 + position.y) * .012 * position.y;',
+          );
+      };
+      shared = { geos, near, far, farMat };
+    }
+    this.map = tex(paintGround(world, this.sunDir), { flipY: false });
+    this.keep(this.map);
+    this.buildGround();
+    this.buildTrees();
+    this.buildWater();
+    this.buildBridges();
+    this.buildDistance();
+    this.sky = skyMesh(t);
+    this.sky.frustumCulled = false;
+    this.sky.renderOrder = -10;
+    this.group.add(this.sky);
+    this.keep(this.sky.geometry, this.sky.material);
+    const pm = new THREE.PMREMGenerator(renderer);
+    const env = new THREE.Scene();
+    const clone = this.sky.clone();
+    env.add(clone);
+    this.env = pm.fromScene(env, 0.02, 1, 5000);
+    pm.dispose();
+    this.keep(this.env);
+    const H = new THREE.DataTexture(world.H, N + 1, N + 1, THREE.RedFormat, THREE.FloatType);
+    H.needsUpdate = true;
+    this.grass = new THREE.Mesh(grassGeo(), grassMaterial(H, this.map));
+    this.grass.frustumCulled = false;
+    this.grass.receiveShadow = true;
+    this.group.add(this.grass);
+    this.keep(H, this.grass.geometry, this.grass.material);
+  }
+
+  keep(...a) {
+    this.trash.push(...a);
+  }
+
+  paintMap() {
+    return paintMap(this.w);
+  }
+
+  buildGround() {
+    const { H } = this.w;
+    const W = CH + 1;
+    const mat = groundMaterial(this.map);
+    this.keep(mat);
+    this.chunks = [];
+    const hh = (i, j) => H[clamp(j, 0, N) * (N + 1) + clamp(i, 0, N)];
+    for (let cz = 0; cz < CN; cz++) {
+      for (let cx = 0; cx < CN; cx++) {
+        const pos = new Float32Array((W * W + 4 * W) * 3);
+        const nor = new Float32Array(pos.length);
+        const uv = new Float32Array((W * W + 4 * W) * 2);
+        let lo = 1e9;
+        let hi = -1e9;
+        const put = (k, i, j, drop) => {
+          const x = i * CELL - HALF;
+          const z = j * CELL - HALF;
+          const y = hh(i, j);
+          const a = hh(i - 1, j) - hh(i + 1, j);
+          const b = hh(i, j - 1) - hh(i, j + 1);
+          const l = Math.hypot(a, 2 * CELL, b);
+          pos.set([x, y - drop, z], k * 3);
+          nor.set([a / l, (2 * CELL) / l, b / l], k * 3);
+          uv.set([i / N, j / N], k * 2);
+          lo = Math.min(lo, y);
+          hi = Math.max(hi, y);
+        };
+        for (let j = 0; j <= CH; j++) {
+          for (let i = 0; i <= CH; i++) {
+            put(j * W + i, cx * CH + i, cz * CH + j, 0);
+          }
+        }
+        for (let i = 0; i <= CH; i++) {
+          const s = W * W;
+          put(s + i, cx * CH + i, cz * CH, 7);
+          put(s + W + i, cx * CH + i, cz * CH + CH, 7);
+          put(s + 2 * W + i, cx * CH, cz * CH + i, 7);
+          put(s + 3 * W + i, cx * CH + CH, cz * CH + i, 7);
+        }
+        const centre = new THREE.Vector3((cx + 0.5) * CS - HALF, (lo + hi) / 2, (cz + 0.5) * CS - HALF);
+        const P = new THREE.BufferAttribute(pos, 3);
+        const Nn = new THREE.BufferAttribute(nor, 3);
+        const U = new THREE.BufferAttribute(uv, 2);
+        const levels = flatIndex.map((idx) => {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', P);
+          g.setAttribute('normal', Nn);
+          g.setAttribute('uv', U);
+          g.setIndex(idx);
+          g.boundingSphere = new THREE.Sphere(centre, Math.hypot(CS * 0.72, (hi - lo) / 2 + 8));
+          this.keep(g);
+          return g;
+        });
+        const mesh = new THREE.Mesh(levels[0], mat);
+        mesh.receiveShadow = true;
+        mesh.matrixAutoUpdate = false;
+        this.group.add(mesh);
+        this.chunks.push({ mesh, levels, centre });
+      }
+    }
+  }
+
+  buildTrees() {
+    const cells = new Map();
+    const rnd = rng(this.w.seed + 9);
+    const { geos, near, far, farMat } = shared;
+    const list = [...this.w.trees];
+    for (let i = 0; i < 5200; i++) {
+      const x = (rnd() - 0.5) * 1900;
+      const z = (rnd() - 0.5) * 1900;
+      const f = this.w.forestAt(x, z);
+      const y = this.w.heightAt(x, z);
+      if (
+        y > 1.6 &&
+        this.w.roadAt(x, z) > 8 &&
+        this.w.slopeAt(x, z) < 0.7 &&
+        rnd() < 0.18 + f &&
+        !this.w.sites.some((s) => Math.hypot(s.x - x, s.z - z) < s.r)
+      ) {
+        list.push({ x, y, z, kind: 'bush', s: 0.7 + rnd() * 0.9, a: rnd() * 6.28 });
+      }
+    }
+    for (const t of list) {
+      const k = `${Math.floor((t.x + HALF) / CS)},${Math.floor((t.z + HALF) / CS)}`;
+      if (!cells.has(k)) {
+        cells.set(k, { pine: [], oak: [], bush: [], lo: 1e9, hi: -1e9 });
+      }
+      const c = cells.get(k);
+      c[t.kind].push(t);
+      c.lo = Math.min(c.lo, t.y);
+      c.hi = Math.max(c.hi, t.y + 13);
+    }
+    this.groves = [];
+    for (const [k, c] of cells) {
+      const [cx, cz] = k.split(',').map(Number);
+      const centre = new THREE.Vector3((cx + 0.5) * CS - HALF, (c.lo + c.hi) / 2, (cz + 0.5) * CS - HALF);
+      const sphere = new THREE.Sphere(centre, Math.hypot(CS * 0.74, (c.hi - c.lo) / 2 + 4));
+      const g = { centre, near: [], far: [] };
+      for (const kind of ['pine', 'oak', 'bush']) {
+        if (c[kind].length) {
+          for (const [geo, mat, to, cast] of [
+            [geos[kind], near, g.near, true],
+            [far[kind], farMat, g.far, false],
+          ]) {
+            const m = new THREE.InstancedMesh(geo, mat, c[kind].length);
+            c[kind].forEach((t, i) => {
+              M.compose(V.set(t.x, t.y - 0.15, t.z), Q.setFromEuler(E.set(0, t.a, 0)), S.setScalar(t.s));
+              m.setMatrixAt(i, M);
+              const v = 0.8 + ((t.a * 7.3) % 1) * 0.4;
+              m.setColorAt(i, C.setRGB(v * (1 + ((t.a * 3.1) % 1) * 0.16), v, v * 0.92));
+              (t.inst ||= []).push([m, i]);
+            });
+            m.boundingSphere = sphere;
+            m.castShadow = cast;
+            m.receiveShadow = cast;
+            m.matrixAutoUpdate = false;
+            this.group.add(m);
+            to.push(m);
+            this.keep(m);
+          }
+        }
+      }
+      this.groves.push(g);
+    }
+    this.falling = [];
+  }
+
+  /** Knock a tree over in a direction. */
+  fell(t, dir) {
+    if (!t.up) {
+      return;
+    }
+    t.up = false;
+    this.falling.push({ t, dir, k: 0, v: 0.4 });
+  }
+
+  buildWater() {
+    const n = new Noise(21);
+    const s = 256;
+    const c = canvas(s, s, (g) => {
+      const d = g.createImageData(s, s);
+      const h = (x, y) => n.fbm((x / s) * 8, (y / s) * 8, 4, 8);
+      for (let y = 0; y < s; y++) {
+        for (let x = 0; x < s; x++) {
+          const a = h(x, y);
+          const k = (y * s + x) * 4;
+          d.data[k] = 128 + (a - h(x + 1, y)) * 900;
+          d.data[k + 1] = 128 + (a - h(x, y + 1)) * 900;
+          d.data[k + 2] = 245;
+          d.data[k + 3] = 255;
+        }
+      }
+      g.putImageData(d, 0, 0);
+    });
+    this.ripple = Object.assign(new THREE.CanvasTexture(c), {
+      wrapS: THREE.RepeatWrapping,
+      wrapT: THREE.RepeatWrapping,
+    });
+    this.ripple.repeat.set(130, 130);
+    this.water = new THREE.Mesh(
+      new THREE.PlaneGeometry(HALF * 2, HALF * 2).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({
+        color: '#2b4a4c',
+        roughness: 0.09,
+        metalness: 0.25,
+        normalMap: this.ripple,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        transparent: true,
+        opacity: 0.86,
+        envMapIntensity: 1.5,
+      }),
+    );
+    this.water.receiveShadow = true;
+    this.group.add(this.water);
+    this.keep(this.water.geometry, this.water.material, this.ripple);
+  }
+
+  buildBridges() {
+    const concrete = new THREE.MeshStandardMaterial({ color: '#94999b', roughness: 0.85 });
+    const steel = new THREE.MeshStandardMaterial({ color: '#5b5f5c', roughness: 0.6, metalness: 0.5 });
+    const root = new THREE.Group();
+    this.keep(concrete, steel);
+    for (const b of this.w.bridges) {
+      const g = new THREE.Group();
+      g.position.set(b.x, b.y, b.z);
+      g.rotation.y = b.yaw;
+      root.add(g);
+      const add = (mat, w, h, d, x, y, z) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(x, y, z);
+        m.castShadow = true;
+        g.add(m);
+      };
+      add(concrete, b.hw * 2, 0.9, b.len, 0, -0.42, 0);
+      for (const s of [-1, 1]) {
+        add(concrete, 0.5, 0.7, b.len, s * (b.hw - 0.2), 0.3, 0);
+        add(steel, 0.12, 0.12, b.len, s * (b.hw - 0.2), 1.25, 0);
+        for (let z = -b.len / 2 + 2; z < b.len / 2; z += 4) {
+          add(steel, 0.12, 0.7, 0.12, s * (b.hw - 0.2), 0.95, z);
+        }
+        add(steel, 0.4, 1.3, b.len, s * 3, -1.4, 0);
+      }
+      [-1, 1].forEach((s, i) => {
+        const drop = b.y - b.ends[i];
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(b.hw * 2, 0.9, Math.hypot(RAMP, drop) + 0.6),
+          concrete,
+        );
+        m.position.set(0, -drop / 2 - 0.43, s * (b.len / 2 + RAMP / 2));
+        m.rotation.x = s * Math.atan2(drop, RAMP);
+        m.castShadow = true;
+        g.add(m);
+      });
+      for (let i = 1; i < 4; i++) {
+        add(concrete, b.hw * 1.7, 14, 1.8, 0, -7.6, -b.len / 2 + (b.len * i) / 4);
+      }
+    }
+    for (const m of mergeMeshes(root)) {
+      this.group.add(m);
+      this.keep(m.geometry);
+    }
+  }
+
+  /** Mountains past the edge of the map. */
+  buildDistance() {
+    const pos = [];
+    const col = [];
+    const idx = [];
+    const rings = [1010, 1080, 1180, 1320, 1550, 1900, 2400, 3100];
+    const n = 160;
+    rings.forEach((r, j) => {
+      for (let i = 0; i <= n; i++) {
+        const a = (i / n) * 6.28318;
+        const k = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+        const q = lerp(k, 1.2, smooth(1010, 2600, r));
+        const x = Math.cos(a) * r * q;
+        const z = Math.sin(a) * r * q;
+        const y = j
+          ? this.w.raw(x, z) +
+            smooth(1100, 2600, r) * 150 * (0.8 + this.w.noise.at(x / 500, z / 500)) -
+            (j === 1 ? 6 : 0)
+          : this.w.raw(x, z) - 14;
+        pos.push(x, y, z);
+        const f = 0.75 + this.w.noise.at(x / 130, z / 130) * 0.5;
+        col.push(0.075 * f, 0.1 * f, 0.05 * f);
+      }
+    });
+    for (let j = 0; j < rings.length - 1; j++) {
+      for (let i = 0; i < n; i++) {
+        const a = j * (n + 1) + i;
+        const b = a + 1;
+        const c = a + n + 1;
+        const d = c + 1;
+        idx.push(a, b, c, b, d, c);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(
+      g,
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
+    );
+    this.group.add(m);
+    this.keep(g, m.material);
+  }
+
+  /** Choose detail for one camera. zoom > 1 brings distant detail up. */
+  view(cam, zoom = 1, grass = true) {
+    const p = cam.position;
+    this.sky.position.copy(p);
+    this.grass.visible = grass;
+    this.grass.material.userData.eye.value.copy(p);
+    if (grass) {
+      cam.getWorldDirection(V);
+      this.grass.material.userData.eye.value.set(p.x + V.x * 30, 0, p.z + V.z * 30);
+    }
+    for (const c of this.chunks) {
+      const d = c.centre.distanceTo(p) / Math.min(zoom, 3);
+      c.mesh.geometry = c.levels[d < 330 ? 0 : d < 700 ? 1 : 2];
+    }
+    for (const g of this.groves) {
+      const d = g.centre.distanceTo(p) / Math.min(zoom, 5);
+      const n = d < 165;
+      for (const m of g.near) {
+        m.visible = n;
+      }
+      for (const m of g.far) {
+        m.visible = !n;
+      }
+    }
+  }
+
+  update(dt) {
+    uTime.value += dt;
+    this.ripple.offset.set(uTime.value * 0.006, uTime.value * 0.009);
+    this.falling = this.falling.filter((f) => {
+      f.v += f.k * 3.4 * dt + dt;
+      f.k = Math.min(1.42, f.k + f.v * dt);
+      const { t } = f;
+      Q.setFromAxisAngle(V.set(Math.cos(f.dir), 0, -Math.sin(f.dir)), f.k).multiply(
+        new THREE.Quaternion().setFromEuler(E.set(0, t.a, 0)),
+      );
+      M.compose(V.set(t.x, t.y, t.z), Q, S.setScalar(t.s));
+      for (const [m, i] of t.inst || []) {
+        m.setMatrixAt(i, M);
+        m.instanceMatrix.needsUpdate = true;
+      }
+      return f.k < 1.42;
+    });
+  }
+
+  dispose() {
+    this.scene.remove(this.group);
+    for (const o of this.trash) {
+      o.dispose();
+    }
+  }
+}

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trinity Overwatch</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230d1216'/><path d='M4 8h24v2H17v3h4l5 3v3H9l-5-6h11v-3H4z' fill='%23f4f6f8'/><path d='M8 22h16v3H8z' fill='%238cc8ff'/></svg>">
+<link rel="stylesheet" href="/static/style.css">
+<script type="importmap">{"imports":{"three":"/static/vendor/three.module.min.js"}}</script>
+</head>
+<body data-state="loading">
+<canvas id="game"></canvas>
+<div id="tints"></div>
+<canvas id="hud"></canvas>
+<p id="loading">Building the battlefield…</p>
+
+<section id="menu" class="screen">
+  <div class="lead">
+    <h1>Trinity Overwatch</h1>
+    <p>Take every sector, then stop Goliath.</p>
+    <div id="options"></div>
+    <button id="start" class="main">Start operation</button>
+    <p id="hint"></p>
+    <nav><button id="howOpen">How to play</button><button id="settingsOpen">Settings</button><button id="full">Fullscreen</button></nav>
+  </div>
+  <canvas id="map" width="512" height="512" aria-label="Map of this battlefield"></canvas>
+  <div class="seats">
+    <article id="seat-hawk"><svg viewBox="0 0 64 32" aria-hidden="true"><path d="M8 5h42M29 5v5M16 13c4-3 13-4 18-2l6 5 18-2v3l-17 5c-4 3-15 4-20 1-4-2-7-7-5-10zM17 14l7 4M22 24v4M34 23v5M18 28h20M58 9v10"/></svg>
+      <h2>Helicopter</h2><p>Finds targets and holds the laser on them</p><p class="who"></p><p class="inv"></p></article>
+    <article id="seat-hammer"><svg viewBox="0 0 64 32" aria-hidden="true"><path d="M6 20h46l4 3-5 5H11l-6-4zM16 20l3-8h18l6 8M39 14h22M14 24h.1M22 24h.1M30 24h.1M38 24h.1M46 24h.1"/></svg>
+      <h2>Tank</h2><p>Fires the long-range missiles at the laser</p><p class="who"></p><p class="inv"></p></article>
+    <article id="seat-ghost"><svg viewBox="0 0 64 32" aria-hidden="true"><path d="M6 18l6-4h34l10 5-3 4H8zM22 14l3-5h13l4 5M38 11h15M27 9V3M14 25a3 3 0 1 0 .1 0M25 25a3 3 0 1 0 .1 0M36 25a3 3 0 1 0 .1 0M47 25a3 3 0 1 0 .1 0"/></svg>
+      <h2>Ghost</h2><p>Fast and stealthy. Only it can hack towers and destroy jammers and SAMs</p><p class="who"></p><p class="inv"></p></article>
+    <button id="swap">Swap seats <kbd>X / □</kbd></button>
+  </div>
+</section>
+
+<section id="pause" class="screen box"><h2>Paused</h2><p id="pauseWhy"></p>
+  <div><button id="resume" class="main">Resume <kbd>A / ✕</kbd></button><button id="pauseMap">Open map <kbd>X / □</kbd></button><button id="pauseSettings">Help and settings <kbd>Y / △</kbd></button><button id="quit">Back to lobby <kbd>View / Share</kbd></button></div></section>
+
+<section id="settings" class="screen">
+  <div class="lead"><h2>Settings</h2><div id="setRows"></div><button id="settingsBack" class="main">Done <kbd>B / ○</kbd></button><p class="tip">D-pad or WASD changes settings</p></div>
+  <div class="panel"><header><div id="setTabs"></div><p class="tip">LB and RB switch pages</p></header><div id="pad"></div><p id="setPads" class="tip" role="status"></p></div>
+</section>
+
+<section id="over" class="screen box"><h2 id="winner"></h2><p id="why"></p><table id="table"></table>
+  <div><button id="again" class="main">Play again <kbd>A / ✕</kbd></button><button id="lobby">Back to lobby <kbd>B / ○</kbd></button></div></section>
+
+<noscript>Trinity Overwatch needs JavaScript.</noscript>
+<script type="module" src="/static/js/main.js"></script>
+</body>
+</html>

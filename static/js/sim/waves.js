@@ -1,0 +1,159 @@
+// Attack waves: every captured sector sends one wave to the home base. Goliath follows the last one.
+import { GOLIATH_DELAY, GOLIATH_LATEST, WAVE, WAVES } from './config.js';
+import { V3, flat } from './geometry.js';
+
+export const waveMethods = {
+  /** Fresh troops set off for home. The captured sector itself is empty by then. */
+  launchWave() {
+    const captured = this.tasks.filter((t) => t.done).length;
+    const last = captured === this.tasks.length;
+    const plan = WAVES[Math.min(captured, WAVES.length) - 1];
+    const size = Math.max(2, Math.round(plan.squad.length * this.difficulty.count));
+    const group = { alert: 0, convoy: this.world.hq, pace: WAVE.pace, wave: true };
+    const types = Array.from({ length: size }, (_, i) => plan.squad[i % plan.squad.length]);
+    const list = this.spawnColumn(types, plan.gunships, group);
+    for (const enemy of list) {
+      this.reportContact(enemy, 'radar', 30);
+    }
+    if (this.wave) {
+      this.wave.list.push(...list); // the previous wave is still around
+    } else {
+      this.wave = { list, left: list.length, metres: WAVE.start, atHome: false, held: 0, x: 0, y: 0, z: 0 };
+    }
+    this.trackWave();
+    if (last) {
+      this.goliathLimit = GOLIATH_LATEST;
+    }
+    this.emit('counter');
+    this.note(
+      last ? 'Last wave heading for home. Goliath is next' : 'Attack wave heading for your home base',
+      'both',
+      'alert',
+    );
+  },
+
+  /** Fresh troops in a column on a road to home, with any gunships above them. */
+  spawnColumn(types, gunships, group) {
+    const { hq } = this.world;
+    const { way, at } = this.waveStart();
+    const column = types.map((type, i) => {
+      const p = way[Math.max(0, at - i)];
+      const enemy = this.spawn(type, p.x, p.z, group);
+      enemy.yaw = Math.atan2(hq.x - p.x, hq.z - p.z);
+      return enemy;
+    });
+    for (let i = 0; i < gunships; i++) {
+      column.push(this.spawn('gunship', way[at].x + i * 16, way[at].z, group));
+    }
+    return column;
+  },
+
+  /** A way home (home first) and where on it the wave starts: from a sector still in enemy hands, away from the tanks. */
+  waveStart() {
+    const { world } = this;
+    const open = this.tasks.filter((t) => !t.done).map((t) => t.site);
+    const starts = (open.length ? open : world.bases)
+      .map((base) => {
+        const way = world.path(world.spot(base.x, base.z, 0, 30), world.hq).reverse();
+        let at = 0;
+        for (let metres = 0; at < way.length - 1 && metres < WAVE.start; at++) {
+          metres += flat(way[at], way[at + 1]);
+        }
+        return { way, at };
+      })
+      .filter(({ way }) => way.length);
+    const gap = ({ way, at }) =>
+      Math.min(WAVE.gap, ...this.tanks.map((tank) => (tank.hp > 0 ? flat(tank, way[at]) : 1e4)));
+    const [best] = starts.sort((a, b) => gap(b) - gap(a) || b.at - a.at);
+    return best || { way: [world.spot(world.hq.x, world.hq.z, 700, 900)], at: 0 };
+  },
+
+  /** Leave behind whoever faces a huge detour, and help along whoever is wedged against something. */
+  keepWaveMoving() {
+    const { wave } = this;
+    wave.list = wave.list.filter((enemy) => {
+      const stays = enemy.path.length > WAVE.farthest;
+      if (stays) {
+        enemy.group = { alert: 0, home: { x: enemy.x, z: enemy.z } };
+        Object.assign(enemy, { home: V3(enemy.x, enemy.y, enemy.z), path: [], goal: null });
+      }
+      return !stays;
+    });
+    if (this.time < (wave.checkAt ?? 0)) {
+      return;
+    }
+    wave.checkAt = this.time + 8;
+    for (const enemy of wave.list) {
+      const { was } = enemy;
+      enemy.was = { x: enemy.x, z: enemy.z };
+      const next = enemy.path[Math.min(2, enemy.path.length - 1)];
+      const wedged = enemy.hp > 0 && next && was && flat(was, enemy) < 5;
+      if (wedged && this.units.every((u) => u.hp <= 0 || flat(u, next) > 150)) {
+        Object.assign(enemy, { x: next.x, z: next.z, y: this.world.groundAt(next.x, next.z) });
+      }
+    }
+  },
+
+  /** Count the wave and follow its front vehicle. */
+  trackWave() {
+    const { wave } = this;
+    const { hq } = this.world;
+    const left = wave.list.filter((e) => e.hp > 0).sort((a, b) => flat(a, hq) - flat(b, hq));
+    const ground = left.filter((e) => !e.spec.air);
+    const front = ground[0] || left[0];
+    wave.left = left.length;
+    wave.atHome = ground.length > 0 && flat(front, hq) < WAVE.reach;
+    if (front) {
+      wave.metres = flat(front, hq);
+      this.followOnMap(wave, front);
+    }
+  },
+
+  /** While any of them is at home, nobody gets repairs there. If they stay long enough, home is lost. */
+  updateWave(dt) {
+    const { wave } = this;
+    if (!wave) {
+      return;
+    }
+    this.keepWaveMoving();
+    this.trackWave();
+    if (!wave.left) {
+      this.wave = null;
+      this.note('Wave beaten. Home base is safe', 'both', 'good');
+      this.emit('cleared', { side: true });
+      return;
+    }
+    if (!wave.atHome) {
+      wave.held = Math.max(0, wave.held - (dt / WAVE.capture) * 2);
+      return;
+    }
+    wave.held = Math.min(1, wave.held + dt / WAVE.capture);
+    if (wave.held >= 1) {
+      return this.endMatch(false, 'An attack wave captured your home base');
+    }
+    this.homeDown = Math.max(this.homeDown, 2);
+    if (!wave.told) {
+      wave.told = true;
+      const { hq } = this.world;
+      this.emit('counter');
+      this.emit('blast', { p: V3(hq.x, this.world.heightAt(hq.x, hq.z), hq.z), r: 10, big: true });
+      this.note(`Enemies at home base. They take it in ${WAVE.capture} s`, 'both', 'alert');
+    }
+  },
+
+  /** With every sector taken, Goliath comes once the last wave is beaten, or when it has waited long enough. */
+  updateGoliathTimer(dt) {
+    if (this.boss || !this.tasks.every((t) => t.done)) {
+      return;
+    }
+    if (this.bossTimer === undefined) {
+      this.goliathLimit -= dt;
+      if (!this.wave || this.goliathLimit <= 0) {
+        this.bossTimer = GOLIATH_DELAY;
+        this.note(`Goliath arrives in ${GOLIATH_DELAY} s. Stay near home`, 'both', 'alert');
+      }
+    } else if ((this.bossTimer -= dt) <= 0) {
+      this.bringGoliath();
+    }
+  },
+};

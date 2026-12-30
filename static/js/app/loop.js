@@ -1,0 +1,271 @@
+// The frame loop: read controllers, step the match, draw every view.
+import * as audio from '../audio.js';
+import { chooseButton } from './choice.js';
+import { clearPresses, readControls } from './controls.js';
+import { reactTo } from './feedback.js';
+import { arrangePanes, panes, resize, visibleScreen } from './layout.js';
+import { updateLobby } from './lobby.js';
+import { backToLobby, pauseMatch, resumeMatch, openSharedMap, closeSharedMap, startMatch } from './match.js';
+import { openSettings, settingsScreen } from './options.js';
+import { app, hud, input, options, renderer } from './state.js';
+import { labels } from '../input.js';
+import { flat } from '../sim/geometry.js';
+import { SHARED } from '../ui/full-map.js';
+
+const STEP = 0.018; // longest step the rules take at once, in seconds
+
+/** One frame. Each screen handles its own buttons and may switch to another screen. */
+export function tick(now = performance.now()) {
+  const passed = (now - app.lastFrame) / 1000 || 0.016;
+  const dt = Math.min(0.05, Math.max(0.001, passed)); // resuming can put lastFrame just ahead of now
+  app.lastFrame = now;
+  input.poll();
+  const screens = {
+    menu: tickMenu,
+    play: tickMatch,
+    pause: tickPause,
+    map: tickSharedMap,
+    settings: tickSettings,
+    over: tickResults,
+  };
+  const changedScreen = screens[app.screen]?.(dt);
+  if (!changedScreen) {
+    drawScreen(dt);
+  }
+}
+
+/** The slow flight over the map behind the lobby. */
+function flyOverMap(dt) {
+  app.stage.tour(dt, app.width / app.height);
+  app.stage.update(dt);
+}
+
+function tickMenu(dt) {
+  updateLobby();
+  if (app.screen === 'menu') {
+    flyOverMap(dt);
+  }
+}
+
+function tickSettings(dt) {
+  settingsScreen.tick(input.devices);
+  if (visibleScreen() === 'menu') {
+    flyOverMap(dt);
+  }
+}
+
+function tickMatch(dt) {
+  const missing = app.seats.find((s) => !input.devices.has(s.id));
+  if (missing) {
+    pauseMatch(`Controller ${+missing.id.slice(3) + 1} disconnected. Reconnect it to carry on`);
+    return true;
+  }
+  const busy = {}; // vehicles whose player is using the map
+  for (const seat of app.seats) {
+    const device = input.devices.get(seat.id);
+    if (device.hit.pause) {
+      pauseMatch();
+      return true;
+    }
+    handleMapButtons(seat, device, busy, dt);
+  }
+  const game = app.game;
+  game.noAssist = !options.assist;
+  const controls = readControls(busy);
+  const steps = Math.max(1, Math.ceil(dt / STEP));
+  for (let i = 0; i < steps && !game.over; i++) {
+    game.update(dt / steps, controls);
+    Object.values(controls).forEach(clearPresses);
+  }
+  game.events.splice(0).forEach(reactTo);
+  if (app.screen === 'play') {
+    app.stage.update(dt);
+    hud.update(dt);
+    playMotors(game);
+    audio.weather(game.weather.rain, Math.hypot(game.weather.push.x, game.weather.push.z));
+    playWarnings(game, dt);
+  }
+}
+
+/** Open, close and move around the full map. A player on their own swaps vehicle with the same button. */
+function handleMapButtons(seat, device, busy, dt) {
+  const role = app.solo || seat.role;
+  const { hit } = device;
+  const player = app.game[role];
+  const choosing = player.hp <= 0 && player.wait !== null; // picking a base to come back at
+  if (app.game.wires?.by === player) {
+    hud.mapOpen[role] = false; // the wires use these buttons
+  } else if (hit.back && app.solo) {
+    app.solo = app.solo === 'hawk' ? 'hammer' : 'hawk';
+    app.seats[0].role = app.solo;
+    arrangePanes();
+    audio.play('click');
+  } else if (choosing) {
+    hud.mapOpen[role] = false;
+  } else if (hit.map || hit.back || (hit.b && hud.mapOpen[role])) {
+    busy[role] = true;
+    hud.toggleMap(role, app.game);
+    audio.play('click');
+  } else if (hud.mapOpen[role]) {
+    busy[role] = true;
+    hud.mapInput(role, device, dt, app.game);
+  }
+}
+
+/** Engine sound for the helicopter and the busiest tank. A solo player mostly hears their own. */
+function playMotors(game) {
+  const heli = game.hawk;
+  const tank = game.tanks.reduce((a, b) =>
+    b.hp > 0 && (a.hp <= 0 || Math.abs(b.speed) > Math.abs(a.speed)) ? b : a,
+  );
+  let rotor = 0;
+  if (heli.hp > 0) {
+    const nearness = app.solo === 'hammer' ? 60 / (60 + flat(heli, tank)) : 1;
+    rotor = nearness * (0.7 + Math.hypot(heli.vx, heli.vz) / 150 + Math.abs(heli.turnRate) * 0.09);
+  }
+  let motor = 0;
+  if (tank.hp > 0) {
+    motor = (app.solo === 'hawk' ? 0.15 : 1) * (0.35 + Math.abs(tank.speed) / 20);
+  }
+  audio.engines(rotor, motor);
+}
+
+/** Beeps while a launcher is locking on to the helicopter, faster once a missile is in the air. */
+function playWarnings(game, dt) {
+  app.nextBeep -= dt;
+  if (app.nextBeep >= 0) {
+    return;
+  }
+  const heli = game.hawk;
+  if (game.missiles.some((m) => m.foe && m.target === heli)) {
+    audio.play('missileWarn');
+    app.nextBeep = 0.16;
+  } else if (heli.hp > 0 && game.time - (heli.painted ?? -9) < 0.4) {
+    audio.play('lockWarn');
+    app.nextBeep = 0.45;
+  } else {
+    app.nextBeep = 0.1;
+  }
+}
+
+function tickPause() {
+  const everyoneBack = app.seats.every((s) => input.devices.has(s.id));
+  for (const [id, device] of input.devices) {
+    const { hit } = device;
+    const seat = app.seats.find((s) => s.id === id);
+    if (!seat && everyoneBack) {
+      continue; // someone who is not playing
+    }
+    if (chooseButton('pause', device)) {
+      return true;
+    }
+    if (hit.pause && everyoneBack) {
+      resumeMatch();
+      return true;
+    }
+    if (hit.back) {
+      backToLobby();
+      return true;
+    }
+    if (hit.y) {
+      openSettings(app.solo || seat?.role);
+      return true;
+    }
+    if (hit.x) {
+      openSharedMap(id);
+      return true;
+    }
+  }
+}
+
+/** The shared map of a paused match. Every player can move it. */
+function tickSharedMap(dt) {
+  hud.clock += dt;
+  for (const seat of app.seats) {
+    const device = input.devices.get(seat.id);
+    const hit = device?.hit || {};
+    if (hit.b || hit.pause || hit.back || hit.map) {
+      closeSharedMap();
+      return true;
+    }
+    if (device) {
+      hud.mapInput(SHARED, device, dt, app.game, app.solo || seat.role);
+    }
+  }
+}
+
+function tickResults(dt) {
+  app.stage.update(dt);
+  for (const device of input.devices.values()) {
+    const { hit } = device;
+    if (chooseButton('over', device)) {
+      return true;
+    }
+    if (hit.start) {
+      backToLobby();
+      startMatch();
+      return true;
+    }
+    if (hit.b) {
+      backToLobby();
+      return true;
+    }
+  }
+}
+
+function drawScreen(dt) {
+  if (!app.stage) {
+    return;
+  }
+  renderer.info.reset();
+  hud.clear();
+  if (visibleScreen() === 'menu') {
+    const c = app.stage.cams.free;
+    app.stage.draw('free', { x: 0, y: 0, w: app.width, h: app.height });
+    return c;
+  }
+  if (app.screen === 'map') {
+    const { id, role } = app.seats.find((s) => s.id === app.mapBy) || app.seats[0];
+    hud.drawSharedMap(app.game, app.width, app.height, labels(id), app.solo || role);
+    return;
+  }
+  const list = panes();
+  for (const p of list) {
+    const cam = app.stage.aim(p.kind, p.w / p.h, app.screen === 'play' ? dt : 0);
+    const o = { x: p.x, y: app.height - p.y - p.h, w: p.w, h: p.h };
+    app.stage.draw(p.kind, o);
+    if (app.screen === 'play' && !p.inset) {
+      const s = app.seats.find((q) => q.role === p.kind) || app.seats[0];
+      hud.draw(app.game, p.kind, cam, p, s.id, app.solo);
+    }
+    const t = document.querySelector(`#tints [data-kind=${p.kind}]`);
+    const view = app.game[p.kind];
+    const open = hud.mapOpen[p.kind] || view.hp <= 0;
+    t?.classList.toggle('hot', !!view.thermal && !open);
+  }
+}
+
+/** Lower the resolution a step when frames stay slow, raise it again when there is room. */
+function adaptResolution(ms) {
+  app.slow = app.slow * 0.97 + ms * 0.03;
+  if (app.slow > 21 && app.scale > 0.6) {
+    app.scale -= 0.1;
+    app.slow = 14;
+    resize();
+  } else if (app.slow < 9 && app.scale < 1) {
+    app.scale = Math.min(1, app.scale + 0.05);
+    app.slow = 14;
+    resize();
+  }
+}
+
+export function frame(now) {
+  requestAnimationFrame(frame);
+  if (window.hawkHammer.manual) {
+    return;
+  }
+  if (app.screen === 'play') {
+    adaptResolution(Math.min(60, now - app.lastFrame));
+  }
+  tick(now);
+}
