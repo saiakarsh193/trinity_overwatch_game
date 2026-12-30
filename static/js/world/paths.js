@@ -154,24 +154,36 @@ export const pathMethods = {
   /** Open, dry, fairly level spot near a point. */
   spot(x, z, r0, r1, rnd = Math.random) {
     for (let i = 0; i < 60; i++) {
-      const a = rnd() * 6.283;
-      const r = lerp(r0, r1, rnd());
-      const p = { x: clamp(x + Math.cos(a) * r, -EDGE, EDGE), z: clamp(z + Math.sin(a) * r, -EDGE, EDGE) };
-      if (
-        this.nav[this.cellOf(p.x, p.z)] &&
-        this.heightAt(p.x, p.z) > 1.5 &&
-        this.slopeAt(p.x, p.z) < 0.4 &&
-        !this.solidsNear(p.x, p.z).some((s) => Math.hypot(s.x - p.x, s.z - p.z) < s.reach + 5)
-      ) {
+      const p = around(x, z, lerp(r0, r1, rnd()), rnd() * 6.283);
+      if (this.isOpen(p, 0.4)) {
         return p;
       }
     }
-    return {
-      ...this.node[
-        this.path({ x, z }, { x: this.hq.x, z: this.hq.z }).length
-          ? this.cellOf(x, z)
-          : this.cellOf(this.hq.x, this.hq.z)
-      ],
-    };
+    // Nothing in there, for example among cliffs: the nearest open ground further out that has a way home.
+    const { hq } = this;
+    for (let r = r1; r < 700; r += 10) {
+      for (let i = 0; i < 20; i++) {
+        const p = around(x, z, r, (i / 20) * 6.283 + r);
+        if (this.isOpen(p, 0.5) && this.path(p, hq).length) {
+          return p;
+        }
+      }
+    }
+    return { ...this.node[this.cellOf(hq.x, hq.z)] };
+  },
+
+  /** Dry, not steeper than this, and nothing standing there. */
+  isOpen(p, steepest) {
+    return (
+      this.nav[this.cellOf(p.x, p.z)] &&
+      this.heightAt(p.x, p.z) > 1.5 &&
+      this.slopeAt(p.x, p.z) < steepest &&
+      !this.solidsNear(p.x, p.z).some((s) => Math.hypot(s.x - p.x, s.z - p.z) < s.reach + 5)
+    );
   },
 };
+
+const around = (x, z, r, a) => ({
+  x: clamp(x + Math.cos(a) * r, -EDGE, EDGE),
+  z: clamp(z + Math.sin(a) * r, -EDGE, EDGE),
+});

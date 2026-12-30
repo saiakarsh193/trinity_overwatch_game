@@ -1,4 +1,4 @@
-// HUD: every icon. Blue rounded squares are ours, diamonds are enemies, and each carries a plain solid symbol.
+// HUD: every icon. Bases are round badges with a flag, enemies are diamonds with a plain solid symbol. Blue is ours, red is theirs.
 import { FIND, FOE, FONT, INK, PAL, TAU, WARN } from './colors.js';
 
 const DARK = '#0c1216';
@@ -6,7 +6,6 @@ const PANEL = 'rgba(12,18,22,.88)';
 
 /** Solid symbols, drawn in a box from -10 to 10. */
 const SHAPES = {
-  house: 'M0-8.5L8.5-.8H6V7.5H1.9V2.2H-1.9V7.5H-6V-.8H-8.5Z',
   bolt: 'M2.4-9L-6 1.6H-.9L-2.4 9L6-1.6H.9Z',
   missile: 'M0-9.5C2.6-6.8 2.6-4.4 2.6-2.4V3.6L5.6 6.8V8.8H-5.6V6.8L-2.6 3.6V-2.4C-2.6-4.4-2.6-6.8 0-9.5Z',
   flak: 'M-4.4-8H-1.7V2.6H1.7V-8H4.4V2.6H7V7H-7V2.6H-4.4Z',
@@ -28,6 +27,7 @@ const SHAPES = {
   pin: 'M0 9.5C-4.4 3.8-6.4 1-6.4-2.6A6.4 6.4 0 0 1 6.4-2.6C6.4 1 4.4 3.8 0 9.5Z',
   aim: 'M-1.4-9H1.4V-3.8H-1.4ZM-1.4 3.8H1.4V9H-1.4ZM-9-1.4H-3.8V1.4H-9ZM3.8-1.4H9V1.4H3.8Z',
   alert: 'M-2-8.5H2L1.4 2H-1.4ZM-1.9 4.2H1.9V8H-1.9Z',
+  banner: 'M-8.2-9H-6.2V9.4H-8.2ZM-5.4-8.2C-2-9.8 1.6-6.4 8.6-8.2V3.4C1.6 5.2-2 1.8-5.4 3.4Z',
   flag: 'M-6-8.5H-3.8V8.5H-6ZM-2.8-8H7.4L4.6-4L7.4 0H-2.8Z',
   tower:
     'M0-3.4L4.8 9H2.5L0 2.4L-2.5 9H-4.8ZM-1.7-6A1.7 1.7 0 1 0 1.7-6A1.7 1.7 0 1 0-1.7-6ZM-3.8-9.6C-5.6-7.6-5.6-4.6-3.8-2.6L-5.2-1.4C-8-4.4-8-7.8-5.2-10.8ZM3.8-9.6C5.6-7.6 5.6-4.6 3.8-2.6L5.2-1.4C8-4.4 8-7.8 5.2-10.8Z',
@@ -127,25 +127,42 @@ export const iconMethods = {
     ctx.globalAlpha = 1;
   },
 
-  /** Enemy base with its sector letter. The current target is solid red. */
-  badge(x, y, letter, goal, em) {
-    const r = em * (goal ? 1.6 : 1.35);
-    if (goal) {
-      this.pulse(x, y, r * 1.3, FOE);
+  /** A white flag on a round badge. letter: the sector, written on the flag. */
+  baseBadge(x, y, r, [light, dark], ring, letter) {
+    const { ctx } = this;
+    const fill = ctx.createRadialGradient(x - r * 0.3, y - r * 0.4, r * 0.1, x, y, r * 1.05);
+    fill.addColorStop(0, light);
+    fill.addColorStop(1, dark);
+    this.plate('round', x, y, r, fill, ring, Math.max(1.4, r * 0.13));
+    this.symbol('banner', x, y, r * 0.66, '#fff');
+    if (letter) {
+      ctx.font = `800 ${r * 0.86}px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = dark;
+      ctx.fillText(letter, x + r * 0.1, y - r * 0.12);
     }
-    this.plate('diamond', x, y, r, goal ? FOE : PANEL, goal ? INK : FOE);
-    this.plateLetter(letter, x, y, r, goal ? DARK : INK);
   },
 
-  /** Home (a house) or a captured base (its letter). */
-  friendlyBase(x, y, em, letter) {
-    const r = em * 1.4;
-    this.plate('square', x, y, r, PAL);
-    if (letter) {
-      this.plateLetter(letter, x, y, r, DARK);
-    } else {
-      this.symbol('house', x, y, r * 0.78, DARK);
+  /** Enemy base with its sector letter. The current target is brighter and pulses. */
+  badge(x, y, letter, goal, em) {
+    const r = em * (goal ? 2 : 1.65);
+    if (goal) {
+      this.pulse(x, y, r * 1.1, FOE);
     }
+    this.baseBadge(
+      x,
+      y,
+      r,
+      goal ? ['#ff6a55', '#b01e12'] : ['#a8382c', '#64140e'],
+      goal ? INK : '#e9a79c',
+      letter,
+    );
+  },
+
+  /** Home, or a captured base with its letter. */
+  friendlyBase(x, y, em, letter) {
+    this.baseBadge(x, y, em * 1.8, ['#5fb0f2', '#14568f'], INK, letter);
   },
 
   /** An enemy on a map. Small ones are plain diamonds until there is room for their symbol. */

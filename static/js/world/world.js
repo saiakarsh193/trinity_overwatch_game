@@ -1,4 +1,5 @@
 // The battlefield as data: seeded hills, a river and base sites. No drawing, so it also runs in Node.
+import { biomeMethods } from './biomes.js';
 import { bridgeMethods } from './bridges.js';
 import { featureMethods } from './features.js';
 import { forestMethods } from './forest.js';
@@ -44,6 +45,7 @@ export class World {
     this.solids = [];
     this.hash = new Map();
     this.pickSites();
+    this.placeBiomes();
     this.fillHeights();
     this.buildRoads();
     this.addFeatures();
@@ -172,7 +174,12 @@ export class World {
       for (let i = 0; i <= N; i++) {
         const x = i * CELL - HALF;
         const z = j * CELL - HALF;
-        let h = this.raw(x, z);
+        const { d: off, w } = this.river(x, z);
+        const inland = smooth(w + 30, w + 170, off) * smooth(985, 850, Math.max(Math.abs(x), Math.abs(z)));
+        const room = Math.min(
+          ...this.sites.map((s) => smooth(s.r * 1.4, s.r * 3, Math.hypot(x - s.x, z - s.z))),
+        );
+        let h = this.shapeLand(x, z, this.raw(x, z), inland * room);
         for (const s of this.sites) {
           const d = Math.hypot(x - s.x, z - s.z);
           if (d < s.r * 2.3) {
@@ -180,6 +187,16 @@ export class World {
           }
         }
         H[j * (N + 1) + i] = h;
+      }
+    }
+  }
+
+  /** Change every point of the ground: change(x, z, height) returns the new height. */
+  shapeGround(change) {
+    for (let j = 0; j <= N; j++) {
+      for (let i = 0; i <= N; i++) {
+        const k = j * (N + 1) + i;
+        this.H[k] = change(i * CELL - HALF, j * CELL - HALF, this.H[k]);
       }
     }
   }
@@ -250,6 +267,7 @@ export class World {
 
 Object.assign(
   World.prototype,
+  biomeMethods,
   roadMethods,
   bridgeMethods,
   trackMethods,

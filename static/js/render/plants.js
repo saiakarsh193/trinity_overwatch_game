@@ -38,6 +38,28 @@ export const lightThrough = (s, amount) => {
   );
 };
 
+/** Snow on the leaves, for plants whose blue tint is above 2. It lies in clumps and hardly touches bark. */
+const frosted = (s, bark) => {
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying float vFrost;')
+    .replace(
+      '#include <color_vertex>',
+      `#include <color_vertex>
+    vFrost = 0.;
+    #ifdef USE_INSTANCING_COLOR
+    if (instanceColor.b > 2.) { vFrost = instanceColor.b - 2.; vColor.b *= instanceColor.g * .92 / instanceColor.b; }
+    #endif`,
+    );
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying float vFrost;')
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      float lit = dot(diffuseColor.rgb, vec3(.3, .6, .1));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.6, .65, .72) * (.45 + min(.55, lit * 7.)), vFrost * smoothstep(.0, .05, lit) * ${bark} * .9);`,
+    );
+};
+
 /** A flat spray of leaves seen from its edge would give it away, so it fades out as it turns. Bark stays. */
 const hideEdges = (s) => {
   s.fragmentShader = s.fragmentShader.replace(
@@ -152,6 +174,7 @@ export function nearFoliage() {
   m.onBeforeCompile = (s) => {
     even(s);
     lightThrough(s, '.42');
+    frosted(s, '(vMapUv.y > .5 ? 1. : .3)');
     hideEdges(s);
     Object.assign(s.uniforms, { uTime, uClear, uWind });
     s.fragmentShader = s.fragmentShader
@@ -179,6 +202,7 @@ export function farFoliage(map) {
   m.onBeforeCompile = (s) => {
     even(s);
     lightThrough(s, '.35');
+    frosted(s, '1.');
   };
   return m;
 }

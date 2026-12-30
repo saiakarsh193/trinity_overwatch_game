@@ -1,4 +1,4 @@
-// Close-up textures of the ground: grass, soil, forest floor and rock. The graphics card makes them once, when the game
+// Close-up textures of the ground: grass, soil, forest floor, rock, snow and cracked clay. The graphics card makes them once, when the game
 // loads, so nothing has to be downloaded. They repeat without a visible seam.
 import * as THREE from 'three';
 
@@ -62,10 +62,18 @@ const RECIPES = {
     vec4 big = cells(uv * 6. + bend * 1.6, 6., id); vec2 tilt = h2(id * 91.) - .5; float h = .45 + dot(big.xy, tilt) * 1.1 + (id.y - .5) * .28, crack = smoothstep(.0, .07, big.w), tone = id.x;
     vec4 mid = cells(uv * 17. + bend * 2.4, 17., id); tilt = h2(id * 57.) - .5; h += dot(mid.xy, tilt) * .42; crack = min(crack, .45 + .55 * smoothstep(.0, .06, mid.w));
     h = h * .8 + rough * .3; return vec2(clamp((.22 + tone * .22 + id.y * .16 + rough * .45) * (.35 + .65 * crack), 0., 1.), clamp(h * (.45 + .55 * crack), 0., 1.));`,
+  snow: `vec2 bend = vec2(fbm(uv, 3.), fbm(uv + .43, 3.)) - .5; float wave = sin((uv.y * 11. + uv.x * 3. + bend.x * 2.6) * 6.2832) * .5 + .5, drift = fbm(uv + bend * .2, 5.);
+    float ripple = pow(wave, 1.6) * smoothstep(.35, .65, drift), grain = noise(uv * 256., 256.) * .5 + noise(uv * 512. + 3., 512.) * .5, h = drift * .55 + ripple * .28 + grain * .1;
+    return vec2(.35 + drift * .4 + ripple * .15 + smoothstep(.86, .97, grain) * .5, h);`,
+  clay: `vec2 bend = vec2(fbm(uv, 8.), fbm(uv + .29, 8.)) - .5, id, fine; float rough = fbm(uv, 12.);
+    vec4 plate = cells(uv * 13. + bend * 1.1, 13., id), small = cells(uv * 39. + bend * 2.2, 39., fine);
+    float crack = smoothstep(.01, .09, plate.w), hair = smoothstep(0., .07, small.w), curl = smoothstep(.5, .05, plate.w) * .16;
+    float h = (.5 + (id.x - .5) * .2 + curl + rough * .25) * crack * (.8 + .2 * hair);
+    return vec2(clamp((.32 + id.y * .22 + rough * .4) * (.3 + .7 * crack) * (.82 + .18 * hair), 0., 1.), h);`,
 };
 
 /** How deep each one looks. */
-const RELIEF = { grass: 2.2, litter: 1.8, soil: 2.6, rock: 5 };
+const RELIEF = { grass: 2.2, litter: 1.8, soil: 2.6, rock: 5, snow: 1.6, clay: 3 };
 
 let made = null;
 

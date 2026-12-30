@@ -55,9 +55,8 @@ function rowsFor(hud, kind, em) {
       name,
     ]),
     ['Ground'],
-    [line('#d3d8da', 3), 'Main road'],
+    [line('#e8d4aa', 3), 'Main road'],
     [line('#c9a468', 2), 'Dirt track'],
-    [line('#d6c496', 2, [2, 2]), 'Trench'],
   ];
 }
 

@@ -23,7 +23,7 @@ export const fogMethods = {
     const g = this.fog.getContext('2d');
     g.globalCompositeOperation = 'source-over';
     g.clearRect(0, 0, SIZE, SIZE);
-    g.fillStyle = 'rgba(8,12,15,.8)';
+    g.fillStyle = 'rgba(8,11,14,.56)';
     g.fillRect(0, 0, SIZE, SIZE);
     g.globalCompositeOperation = 'destination-out';
     g.fillStyle = '#000';

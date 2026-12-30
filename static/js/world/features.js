@@ -59,6 +59,7 @@ export const featureMethods = {
     this.boats = this.pickBoats();
     this.wrecks = this.pickSpots(COUNT.wrecks, 120, (p) => this.roadAt(p.x, p.z) < 26, 6);
     this.poles = this.placePoles();
+    this.digPools();
   },
 
   /** Far enough from sites, roads, water and everything placed before? */
@@ -101,6 +102,7 @@ export const featureMethods = {
         );
         return (
           level &&
+          ['snow', 'badland', 'marsh'].every((key) => this.biomeShare(key, p.x, p.z) < 0.3) &&
           this.slopeAt(p.x, p.z) < 0.14 &&
           this.canReach(onYard({ ...p }, 13, -40)) &&
           this.toMainRoad(p) < 220

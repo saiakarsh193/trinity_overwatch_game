@@ -16,7 +16,7 @@ export function buildBattlefield() {
   app.game.startDay(options.time);
   app.stage = new Stage(renderer, app.game);
   app.solids = app.game.world.solids.length;
-  hud.reset(app.stage.land.paintMap());
+  hud.reset(app.stage.photographMap());
   app.rebuildTimer = null;
   const c = $('map');
   c.getContext('2d').drawImage(hud.map, 0, 0, c.width, c.height);

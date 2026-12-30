@@ -12,12 +12,23 @@ import { flagMethods } from './flags.js';
 import { towerMethods } from './towers.js';
 import { frameMethods } from './frame.js';
 import { Landscape } from './landscape.js';
+import { mapPhotoMethods } from './map-photo.js';
 import { reactionMethods } from './reactions.js';
 import { mineMethods } from './mines.js';
 import { vehicleMethods } from './vehicles.js';
 import { weatherLookMethods } from './weather.js';
 
 const color = new THREE.Color();
+/** Free the pictures of a material. Ones drawn on the graphics card itself are kept: the next map uses them again. */
+function freePictures(material) {
+  const uniforms = Object.values(material.uniforms || {}).map((u) => u.value);
+  for (const x of [...Object.values(material), ...uniforms]) {
+    if (x?.isTexture && !x.isRenderTargetTexture) {
+      x.dispose(); // shared ones are simply sent to the graphics card again when they are needed
+    }
+  }
+}
+
 export class Stage {
   constructor(renderer, game) {
     this.renderer = renderer;
@@ -103,8 +114,13 @@ export class Stage {
     }
     this.scene.traverse((o) => {
       o.geometry?.dispose();
+      if (o.isInstancedMesh || o.isLight) {
+        o.dispose();
+      }
+      for (const material of [o.material || []].flat()) {
+        freePictures(material);
+      }
     });
-    this.sun.shadow.map?.dispose();
   }
 }
 
@@ -121,4 +137,5 @@ Object.assign(
   cameraMethods,
   weatherLookMethods,
   mineMethods,
+  mapPhotoMethods,
 );

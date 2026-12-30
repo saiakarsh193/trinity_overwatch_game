@@ -19,11 +19,29 @@ export const mapSymbolMethods = {
     for (const sector of names ? all : []) {
       const [x, y] = at(sector.area.label.x, sector.area.label.z);
       const color = sector.home || sector.done ? PAL : INK;
-      this.text(sector.home ? 'Home' : `Sector ${sector.letter}`, x, y, em * 1.9, color, 'center', 700);
-      if (!sector.home) {
-        this.text(this.sectorState(game, sector), x, y + em * 2.3, em * 1.5, color, 'center', 500);
-      }
+      const title = sector.home ? 'Home' : `Sector ${sector.letter}`;
+      const state = sector.home ? '' : this.sectorState(game, sector);
+      this.backing(x, y + (state ? em * 1.1 : 0), state ? em * 5 : em * 2.8, [
+        [title, em * 1.9, 700],
+        [state, em * 1.5, 500],
+      ]);
+      this.text(title, x, y, em * 1.9, color, 'center', 700);
+      this.text(state, x, y + em * 2.3, em * 1.5, color, 'center', 500);
     }
+  },
+
+  /** A dark patch behind lines of [text, size, weight], so they can be read on snow. */
+  backing(x, y, height, lines) {
+    const { ctx } = this;
+    const widths = lines.map(([text, size, weight]) => {
+      ctx.font = this.fontOf(size, weight);
+      return ctx.measureText(text).width;
+    });
+    const width = Math.max(...widths) + height * 0.4;
+    ctx.fillStyle = 'rgba(9,12,15,.55)';
+    ctx.beginPath();
+    ctx.roundRect(x - width / 2, y - height / 2, width, height, 4 * this.dpr);
+    ctx.fill();
   },
 
   sectorState(game, sector) {

@@ -37,7 +37,9 @@ After the last sector comes **Goliath**, a giant tank heading for your home base
 
 ![Goliath, a giant tank](docs/images/goliath.jpg)
 
-You also pick upgrades after every capture, and find hidden rewards around the map. Maps are generated from a seed, and weather and time of day change as you play.
+You also pick upgrades after every capture, and find hidden rewards around the map. Maps are generated from a seed, every sector has its own biome (snow, highlands, pine woods, marsh, autumn hills, badlands), and weather and time of day change as you play.
+
+![Three sectors: autumn hills, snowy mountains and dry badlands](docs/images/biomes.jpg)
 
 **[Full rules](docs/rules.md)**: every number, range and special case.
 

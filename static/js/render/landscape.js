@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeMeshes } from '../models/shapes.js';
 import { CH, CN, CS, flatIndex, groundMaterial, hillMaterial, paintGround, tex } from './ground.js';
+import { biomeColor, leafTint, stoneMap, wildMap } from './biome-looks.js';
 import { coverMap, wayMap } from './ground-cover.js';
 import { groundTextures } from './ground-textures.js';
 import { grassGeo, grassMaterial } from './grass.js';
@@ -10,7 +11,6 @@ import { rockMethods } from './rocks.js';
 import { TIMES, skyMesh } from './sky.js';
 import { worn } from './surfaces.js';
 import { waterMaterial } from './water.js';
-import { paintMap } from './tactical-map.js';
 import { clamp, lerp, rng, smooth } from '../world/maths.js';
 import { CELL, HALF, N, RAMP } from '../world/world.js';
 
@@ -41,8 +41,10 @@ export class Landscape {
     this.map = tex(paintGround(world, this.sunDir), { flipY: false });
     this.cover = coverMap(world);
     this.ways = wayMap(world);
+    this.stoneTint = stoneMap(world);
+    this.wild = wildMap(world);
     this.textures = groundTextures(renderer);
-    this.keep(this.map, this.cover, this.ways);
+    this.keep(this.map, this.cover, this.ways, this.stoneTint, this.wild);
     const H = new THREE.DataTexture(world.H, N + 1, N + 1, THREE.RedFormat, THREE.FloatType);
     H.needsUpdate = true;
     this.keep(H);
@@ -64,7 +66,7 @@ export class Landscape {
     this.env = pm.fromScene(env, 0.02, 1, 5000);
     pm.dispose();
     this.keep(this.env);
-    this.grass = new THREE.Mesh(grassGeo(), grassMaterial(H, this.map, this.cover));
+    this.grass = new THREE.Mesh(grassGeo(), grassMaterial(H, this.map, this.cover, this.wild));
     this.grass.frustumCulled = false;
     this.grass.receiveShadow = true;
     this.group.add(this.grass);
@@ -75,14 +77,45 @@ export class Landscape {
     this.trash.push(...a);
   }
 
-  paintMap() {
-    return paintMap(this.w);
+  /** Everything in full detail, for the map photo. The next view() chooses again. */
+  showAll() {
+    this.sky.visible = this.grass.visible = false;
+    for (const c of this.chunks) {
+      [c.mesh.geometry] = c.levels;
+    }
+    for (const { mesh } of this.stones) {
+      mesh.visible = true;
+    }
+    for (const g of this.groves) {
+      g.near.forEach((m) => (m.visible = true));
+      g.far.forEach((m) => (m.visible = false));
+    }
+  }
+
+  /** How far the ground of a chunk is off, in metres, when only every step-th point is drawn. */
+  roughness(cx, cz, step) {
+    const { H } = this.w;
+    const at = (i, j) => H[(cz * CH + j) * (N + 1) + cx * CH + i];
+    let worst = 0;
+    for (let j = 0; j < CH; j++) {
+      for (let i = 0; i < CH; i++) {
+        const [a, b] = [i - (i % step), j - (j % step)];
+        const [u, v] = [(i - a) / step, (j - b) / step];
+        const flat = lerp(
+          lerp(at(a, b), at(a + step, b), u),
+          lerp(at(a, b + step), at(a + step, b + step), u),
+          v,
+        );
+        worst = Math.max(worst, Math.abs(flat - at(i, j)));
+      }
+    }
+    return worst;
   }
 
   buildGround() {
     const { H } = this.w;
     const W = CH + 1;
-    const mat = groundMaterial(this.map, this.cover, this.ways, this.textures);
+    const mat = groundMaterial(this.map, this.cover, this.ways, this.stoneTint, this.textures);
     this.keep(mat);
     this.chunks = [];
     const hh = (i, j) => H[clamp(j, 0, N) * (N + 1) + clamp(i, 0, N)];
@@ -136,7 +169,11 @@ export class Landscape {
         mesh.receiveShadow = true;
         mesh.matrixAutoUpdate = false;
         this.group.add(mesh);
-        this.chunks.push({ mesh, levels, centre });
+        const reach = [
+          clamp(this.roughness(cx, cz, 2) * 260, 330, 900), // craggy ground stays sharp for longer
+          clamp(this.roughness(cx, cz, 4) * 190, 700, 1600),
+        ];
+        this.chunks.push({ mesh, levels, centre, reach });
       }
     }
   }
@@ -187,8 +224,7 @@ export class Landscape {
             c[kind].forEach((t, i) => {
               M.compose(V.set(t.x, t.y - 0.15, t.z), Q.setFromEuler(E.set(0, t.a, 0)), S.setScalar(t.s));
               m.setMatrixAt(i, M);
-              const v = 0.8 + ((t.a * 7.3) % 1) * 0.4;
-              m.setColorAt(i, C.setRGB(v * (1 + ((t.a * 3.1) % 1) * 0.16), v, v * 0.92));
+              m.setColorAt(i, C.setRGB(...(t.tint ||= leafTint(this.w, t))));
               (t.inst ||= []).push([m, i]);
             });
             m.boundingSphere = sphere;
@@ -285,6 +321,8 @@ export class Landscape {
     const idx = [];
     const rings = [1010, 1080, 1180, 1320, 1550, 1900, 2400, 3100];
     const n = 160;
+    const grass = biomeColor(this.w, (look) => look.grass[0]);
+    const linear = (v) => (v / 255) ** 2.2;
     rings.forEach((r, j) => {
       for (let i = 0; i <= n; i++) {
         const a = (i / n) * 6.28318;
@@ -299,7 +337,11 @@ export class Landscape {
           : this.w.raw(x, z) - 14;
         pos.push(x, y, z);
         const f = 0.75 + this.w.noise.at(x / 130, z / 130) * 0.5;
-        col.push(0.075 * f, 0.1 * f, 0.05 * f);
+        const inMap = 980 / Math.max(980, Math.abs(x), Math.abs(z)); // the biome continues past the edge
+        const snow = this.w.biomeShare('snow', x * inMap, z * inMap);
+        grass(x * inMap, z * inMap).forEach((v, c) =>
+          col.push(lerp(linear(v), [0.52, 0.56, 0.62][c], snow) * f),
+        );
       }
     });
     for (let j = 0; j < rings.length - 1; j++) {
@@ -333,7 +375,7 @@ export class Landscape {
     }
     for (const c of this.chunks) {
       const d = c.centre.distanceTo(p) / Math.min(zoom, 3);
-      c.mesh.geometry = c.levels[d < 330 ? 0 : d < 700 ? 1 : 2];
+      c.mesh.geometry = c.levels[d < c.reach[0] ? 0 : d < c.reach[1] ? 1 : 2];
     }
     for (const { mesh, centre, reach } of this.stones) {
       mesh.visible = centre.distanceTo(p) / Math.min(zoom, 5) < reach;

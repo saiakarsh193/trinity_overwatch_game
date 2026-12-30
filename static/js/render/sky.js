@@ -9,7 +9,7 @@ const C = new THREE.Color();
 export const TIMES = {
   day: {
     name: 'Day',
-    sun: [0.64, 0.5, 0.42],
+    sun: [0.64, 0.5, -0.42],
     sunC: '#ffe8c8',
     sunI: 4.1,
     top: '#2f68ad',

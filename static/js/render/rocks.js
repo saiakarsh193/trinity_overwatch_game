@@ -1,8 +1,9 @@
 // Boulders and stones: only there to look at. Big ones sit in steep slopes, where nothing drives. The rest are low
 // enough to roll over.
 import * as THREE from 'three';
+import { LOOKS, biomeColor } from './biome-looks.js';
 import { detailMap } from './noise-map.js';
-import { clamp, rng, smooth } from '../world/maths.js';
+import { rng, smooth } from '../world/maths.js';
 import { Noise } from '../world/noise.js';
 import { HALF } from '../world/world.js';
 
@@ -92,6 +93,7 @@ function stoneMaterial(textures) {
 function scatter(w) {
   const r = rng(w.seed + 77);
   const out = [];
+  const many = w.biomeValue((key) => LOOKS[key].stones);
   const clear = (x, z, room) =>
     w.roadAt(x, z) > room && !w.sites.some((s) => Math.hypot(s.x - x, s.z - z) < s.r * 1.15);
   const put = (x, z, size, big) => out.push({ x, z, size, big, a: r() * 6.28, b: r(), c: r() });
@@ -105,7 +107,10 @@ function scatter(w) {
       put(x, z, 1.3 + r() ** 2 * 3.4, true);
     } else if (h > -1.5 && h < 2.6 && r() < 0.5 && clear(x, z, 9)) {
       put(x, z, 0.18 + r() ** 3 * 0.75, false); // river banks
-    } else if (h > 1.5 && r() < 0.03 + smooth(0.25, 0.8, slope) * 0.5 + smooth(0.18, 0.42, patch) * 0.55) {
+    } else if (
+      h > 1.5 &&
+      r() < (0.03 + smooth(0.25, 0.8, slope) * 0.5 + smooth(0.18, 0.42, patch) * 0.55) * many(x, z)
+    ) {
       if (clear(x, z, 8)) {
         put(x, z, 0.2 + r() ** 3 * 0.62, false);
       }
@@ -125,6 +130,7 @@ export const rockMethods = {
       const k = `${Math.floor(s.x / AREA)},${Math.floor(s.z / AREA)},${s.big ? 'big' : 'small'}`;
       cells.set(k, [...(cells.get(k) || []), s]);
     }
+    const tint = biomeColor(w, (look) => look.stone);
     this.stones = [];
     for (const [k, list] of cells) {
       const [cx, cz, kind] = k.split(',');
@@ -139,7 +145,7 @@ export const rockMethods = {
         const sunk = s.size * (s.big ? 0.12 : 0.18);
         matrix.compose(new THREE.Vector3(s.x, y - sunk, s.z), turn, size);
         mesh.setMatrixAt(i, matrix);
-        mesh.setColorAt(i, color.setScalar(clamp(0.72 + s.b * 0.5, 0, 1.2)));
+        mesh.setColorAt(i, color.setRGB(...tint(s.x, s.z)).multiplyScalar(0.72 + s.b * 0.48));
       });
       const centre = new THREE.Vector3((+cx + 0.5) * AREA, height, (+cz + 0.5) * AREA);
       mesh.boundingSphere = new THREE.Sphere(centre, AREA * 0.72 + 45);

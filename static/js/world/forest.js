@@ -1,4 +1,5 @@
 // World: trees, and quick lookups of the ones near a point.
+import { BIOMES } from './biomes.js';
 import { rng, smooth } from './maths.js';
 import { FC, FN, HALF } from './world.js';
 
@@ -7,12 +8,14 @@ export const forestMethods = {
     const F = (this.F = new Float32Array(FN * FN));
     const n = this.noise;
     const r = rng(this.seed + 77);
+    const woods = this.biomeValue((key) => BIOMES[key].woods);
+    const pines = this.biomeValue((key) => BIOMES[key].pines);
     for (let j = 0; j < FN; j++) {
       for (let i = 0; i < FN; i++) {
         const x = (i + 0.5) * FC - HALF;
         const z = (j + 0.5) * FC - HALF;
         const { d, w } = this.river(x, z);
-        let f = smooth(0.0, 0.2, n.fbm(x / 270 + 70, z / 270, 3) + n.at(x / 45, z / 45) * 0.08);
+        let f = smooth(0.0, 0.2, n.fbm(x / 270 + 70, z / 270, 3) + n.at(x / 45, z / 45) * 0.08 + woods(x, z));
         f *= 1 - smooth(0.5, 0.85, this.slopeAt(x, z));
         f *= smooth(w + 10, w + 32, d) * smooth(9, 20, this.roadAt(x, z));
         for (const s of this.sites) {
@@ -42,7 +45,7 @@ export const forestMethods = {
           ) {
             continue;
           }
-          const pine = n.at(x / 190 + 12, z / 190) + (y - 34) * 0.012 + (r() - 0.5) * 0.5 > 0;
+          const pine = n.at(x / 190 + 12, z / 190) + (y - 34) * 0.012 + (r() - 0.5) * 0.5 + pines(x, z) > 0;
           this.trees.push({
             x,
             y,

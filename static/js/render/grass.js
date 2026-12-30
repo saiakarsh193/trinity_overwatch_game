@@ -11,7 +11,7 @@ const TUFTS = 62000;
 const FIELD = 104; // metres across; the same patch of tufts repeats around the camera
 const LEAF_TEST = 0.36;
 /** Pictures side by side in the texture. */
-const KINDS = ['meadow', 'dry', 'weeds', 'fern', 'wheat', 'flowers', 'meadow', 'dry'];
+const KINDS = ['meadow', 'dry', 'weeds', 'fern', 'wheat', 'flowers', 'reeds', 'scrub'];
 const WIDE = 256;
 
 const shade = (tone, [r, g, b]) => `rgb(${r * tone},${g * tone},${b * tone})`;
@@ -113,6 +113,46 @@ const DRAW = {
       g.fill();
     }
   },
+  reeds(g, r) {
+    blades(g, r, 30, 0.95, [150, 152, 104], 2.4);
+    for (let i = 0; i < 9; i++) {
+      const x = 44 + r() * 168;
+      const top = 14 + r() * 60;
+      const lean = (r() - 0.5) * 22;
+      blade(g, x, 258, lean, 258 - top, 1.8, shade(0.7 + r() * 0.3, [150, 146, 98]));
+      g.fillStyle = shade(0.75 + r() * 0.4, [96, 62, 34]);
+      g.beginPath();
+      g.ellipse(x + lean * 0.86, top + 26, 5.4, 21, lean * 0.006, 0, 7);
+      g.fill();
+    }
+  },
+  scrub(g, r) {
+    g.lineCap = 'round';
+    const twig = (x, y, a, long, wide) => {
+      const [x1, y1] = [x + Math.cos(a) * long, y + Math.sin(a) * long];
+      g.strokeStyle = shade(0.55 + r() * 0.5, [148, 116, 82]);
+      g.lineWidth = wide;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x1, y1);
+      g.stroke();
+      if (wide > 2) {
+        for (let i = 0; i < 3; i++) {
+          twig(x1, y1, a + (r() - 0.5) * 1.5, long * (0.55 + r() * 0.35), wide * 0.66);
+        }
+      } else {
+        for (let i = 0; i < 4; i++) {
+          g.fillStyle = shade(0.6 + r() * 0.6, [168, 146, 96]);
+          g.beginPath();
+          g.ellipse(x1 + (r() - 0.5) * 16, y1 + (r() - 0.5) * 16, 6, 3.2, r() * 3, 0, 7);
+          g.fill();
+        }
+      }
+    };
+    for (let i = 0; i < 8; i++) {
+      twig(128 + (r() - 0.5) * 34, 256, -Math.PI / 2 + (i / 7 - 0.5) * 1.9, 58 + r() * 26, 5.6);
+    }
+  },
 };
 
 function tuftPictures() {
@@ -133,8 +173,8 @@ function tuftPictures() {
   );
 }
 
-/** H: heights. paint: the map from above, for the colour. cover: what grows where, see ground-cover.js. */
-export function grassMaterial(H, paint, cover) {
+/** H: heights. paint: the map from above, for the colour. cover: what grows where, see ground-cover.js. wild: see biome-looks.js. */
+export function grassMaterial(H, paint, cover, wild) {
   const m = new THREE.MeshLambertMaterial({
     map: tuftPictures(),
     alphaTest: LEAF_TEST,
@@ -148,6 +188,7 @@ export function grassMaterial(H, paint, cover) {
       uH: { value: H },
       uPaint: { value: paint },
       uCover: { value: cover },
+      uWild: { value: wild },
       uEye: m.userData.eye,
       uTime,
       uWind,
@@ -158,28 +199,31 @@ export function grassMaterial(H, paint, cover) {
         '#include <common>',
         `#include <common>
         ${HEIGHT_GLSL}
-        uniform sampler2D uPaint, uCover; uniform vec3 uEye; uniform float uTime, uWind; varying vec4 vTint; attribute vec2 spot; attribute vec4 vary;`,
+        uniform sampler2D uPaint, uCover, uWild; uniform vec3 uEye; uniform float uTime, uWind; varying vec4 vTint; attribute vec2 spot; attribute vec4 vary;`,
       )
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);')
       .replace(
         '#include <begin_vertex>',
         `vec2 p = spot + floor((uEye.xz - spot) / ${FIELD}. + .5) * ${FIELD}., where = (p + ${HALF}.) / ${HALF * 2}.;
-        vec4 grows = texture2D(uCover, where); vec3 g = texture2D(uPaint, where).rgb;
+        vec4 grows = texture2D(uCover, where), wild = texture2D(uWild, where); vec3 g = texture2D(uPaint, where).rgb;
         // which picture: crops in the fields, ferns in the forest, dry stalks and flowers in patches
-        float patch1 = sin(p.x * .061 + sin(p.y * .043) * 2.) + sin(p.y * .057 + sin(p.x * .031) * 2.), kind = vary.z < .05 ? 2. : patch1 > 1.25 - vary.z * .8 ? 1. : vary.z > .97 ? 5. : 0.;
+        float patch1 = sin(p.x * .061 + sin(p.y * .043) * 2.) + sin(p.y * .057 + sin(p.x * .031) * 2.), kind = vary.z < .05 ? 2. : patch1 + wild.b * 1.3 + wild.a * 1.6 > 1.25 - vary.z * .8 ? 1. : vary.z > .97 ? 5. : 0.;
         if (grows.g > .35) kind = vary.z < .3 ? 3. : vary.z < .42 ? 2. : 0.;
+        if (wild.r > .4 && vary.z < .1 + .55 * smoothstep(4., 1.2, hgt(p))) kind = 6.;
+        if (wild.g > .45) kind = vary.z < .6 ? 7. : 1.;
         if (grows.b > .4) kind = 4.;
         float room = grows.r + grows.g * .34 * step(vary.w, .5), near = smoothstep(${FIELD / 2}., ${FIELD / 2 - 24}., distance(p, uEye.xz));
         float k = near * smoothstep(.3 + vary.w * .45, .4 + vary.w * .55, room + grows.b * .5);
         vec2 fall = vec2(hgt(p + vec2(1.5, 0.)), hgt(p + vec2(0., 1.5))) - hgt(p); k *= smoothstep(1.05, .65, length(fall)); // none on rock faces
-        float tall = vary.y * k * (kind > 3.5 && kind < 4.5 ? 1.45 : kind > .5 && kind < 1.5 ? 1.25 : 1.);
+        float tall = vary.y * k * (kind > 6.5 ? 1.5 : kind > 5.5 ? 2.1 : kind > 3.5 && kind < 4.5 ? 1.45 : kind > .5 && kind < 1.5 ? 1.25 : 1.);
         float gust = .55 + .45 * sin(uTime * .8 - p.x * .05 - p.y * .03), sway = (sin(uTime * 1.9 + p.x * .35 + p.y * .2) * .1 + .12 * gust) * uWind, cs = cos(vary.x), sn = sin(vary.x);
         vec3 q = vec3(position.x * (.8 + vary.y * .3), position.y * tall, 0.); q.x += sway * q.y * q.y * 1.4;
         vec3 transformed = vec3(q.x * cs + p.x, q.y + hgt(p) - .05, -q.x * sn + p.y); if (k < .05 || transformed.y < .3) transformed = vec3(p.x, -50., p.y);
         #ifdef USE_MAP
         vMapUv = vec2((kind + uv.x) / ${KINDS.length}., uv.y);
         #endif
-        vec3 tint = kind > 3.5 && kind < 4.5 ? vec3(.72, .55, .27) : kind > 2.5 && kind < 3.5 ? vec3(.3, .4, .17) : (kind > .5 && kind < 1.5 ? mix(g * 3.2, vec3(.5, .44, .3), .55) : g * vec3(2.95, 3.2, 2.9));
+        vec3 tint = kind > 6.5 ? vec3(.62, .5, .36) : kind > 5.5 ? vec3(.62, .62, .42) : kind > 3.5 && kind < 4.5 ? vec3(.72, .55, .27) : kind > 2.5 && kind < 3.5 ? vec3(.3, .4, .17) : (kind > .5 && kind < 1.5 ? mix(g * 3.2, vec3(.5, .44, .3), .55) : g * vec3(2.95, 3.2, 2.9));
+        tint = mix(tint, vec3(.82, .87, .95), grows.a * (.25 + .5 * uv.y)); // frost
         vTint = vec4(tint * (.5 + .62 * uv.y) * (.8 + vary.w * .4), 1.);`,
       )
       .replace(

@@ -68,6 +68,7 @@ function villageFields(g, w, only) {
         (!only || crop === only) &&
         w.slopeAt(x, z) < 0.3 &&
         w.forestAt(x, z) < 0.3 &&
+        w.biomeShare('snow', x, z) + w.biomeShare('badland', x, z) < 0.4 &&
         w.heightAt(x, z) > 2.5
       ) {
         field(g, { x, z, w: size[0], d: size[1], yaw, crop }, 0.62);

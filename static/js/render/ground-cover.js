@@ -1,5 +1,6 @@
 // What grows or lies where on the map, as pictures for the ground and grass shaders.
 import * as THREE from 'three';
+import { LOOKS } from './biome-looks.js';
 import { paintCover } from './ground-details.js';
 import { canvas } from './noise-map.js';
 import { clamp, smooth } from '../world/maths.js';
@@ -16,7 +17,7 @@ const picture = (data, size) =>
     needsUpdate: true,
   });
 
-/** Red = grass, green = forest floor, blue = standing crops. Where all are low the ground is bare. */
+/** Red = grass, green = forest floor, blue = standing crops, alpha = snow. Where all are low the ground is bare. */
 export function coverMap(w) {
   const pixels = (crops) =>
     canvas(SIZE, SIZE, (g) => paintCover(g, w, crops))
@@ -24,6 +25,7 @@ export function coverMap(w) {
       .getImageData(0, 0, SIZE, SIZE).data;
   const taken = pixels(false);
   const crops = pixels(true);
+  const grows = w.biomeValue((key) => LOOKS[key].grows);
   const out = new Uint8Array(SIZE * SIZE * 4);
   for (let j = 0; j < SIZE; j++) {
     for (let i = 0; i < SIZE; i++) {
@@ -34,10 +36,13 @@ export function coverMap(w) {
       const crop = crops[k + 3] / 255;
       const open = (1 - taken[k + 3] / 255) * smooth(1.3, 3.2, h + w.noise.at(x / 19, z / 19));
       const forest = smooth(0.12, 0.55, w.forestAt(x, z));
-      out[k] = 255 * clamp(open * (1 - forest) + crop * 0.6, 0, 1);
+      const sparse = 1 - grows(x, z);
+      const patch = w.noise.at(x / 27 + 40, z / 27) + w.noise.at(x / 9, z / 9 + 5) * 0.5;
+      const green = clamp(1 - sparse * 1.1 + patch * Math.min(1, sparse * 2.4), 0, 1);
+      out[k] = 255 * clamp(open * (1 - forest) * green + crop * 0.6, 0, 1);
       out[k + 1] = 255 * open * forest;
       out[k + 2] = 255 * crop;
-      out[k + 3] = 255;
+      out[k + 3] = 255 * (1 - taken[k + 3] / 255) * w.biomeShare('snow', x, z) * smooth(0.5, 1.8, h);
     }
   }
   return picture(out, SIZE);
