@@ -35,7 +35,7 @@ export const sensorMethods = {
       }
       if (input.hit.y) {
         heli.thermal = !heli.thermal;
-        this.emit('thermal');
+        this.emit('thermal', { to: 'hawk' });
       }
     }
     const active = heli.hp > 0 && heli.zoom && heli.range < this.laserReach();

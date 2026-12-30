@@ -1,7 +1,9 @@
 // Turns the simulation into a 3D scene.
 import * as THREE from 'three';
+import './atmosphere.js'; // first: it changes the library's own shaders
 import { buildPlaces } from '../models/buildings.js';
 import { beaconMethods } from './beacons.js';
+import { contactMethods } from './contact.js';
 import { cameraMethods } from './cameras.js';
 import { mixDaylight, newDaylight } from './daylight.js';
 import { Effects } from './effects.js';
@@ -89,6 +91,7 @@ export class Stage {
       this.cams[k] = Object.assign(new THREE.PerspectiveCamera(60, 1, 0.4, 7000), { shake: 0, z: 0 });
     }
     this.clock = 0;
+    this.setUpContact();
     this.setUpWeather();
     this.updateWeatherLook(0);
   }
@@ -114,6 +117,7 @@ Object.assign(
   towerMethods,
   findMethods,
   beaconMethods,
+  contactMethods,
   cameraMethods,
   weatherLookMethods,
   mineMethods,

@@ -28,7 +28,7 @@ export const tankMethods = {
     tank.rush = clamp(tank.rush + (tank.shot > 2.5 ? dt * 0.8 : -dt * 2.5), 0, 1);
     if (input.hit.y) {
       tank.thermal = !tank.thermal;
-      this.emit('thermal');
+      this.emit('thermal', { to: tank.kind });
     }
     if (tank !== this.ghost) {
       this.updateAirLock(tank, dt);
@@ -55,7 +55,7 @@ export const tankMethods = {
     if (tank.rack < tank.rackMax && (tank.rackTimer += dt) > spec.load) {
       tank.rack++;
       tank.rackTimer = 0;
-      this.emit('rack');
+      this.emit('rack', { to: tank.kind });
     }
     if (tank === this.ghost) {
       return this.updateGhostWeapons(tank, input, dt, tip, aimDir, onHook, refuseOnHook);
@@ -71,7 +71,7 @@ export const tankMethods = {
     if (tank.airMissiles < AIR.max && (tank.airMissileTimer += dt) > AIR.reload) {
       tank.airMissiles++;
       tank.airMissileTimer = 0;
-      this.emit('rack');
+      this.emit('rack', { to: tank.kind });
     }
     if (input.hit.r3) {
       order(this);
@@ -244,11 +244,7 @@ export const tankMethods = {
     }
     this.keepClear(tank);
     if (Math.abs(tank.speed) > 2.2) {
-      for (const tree of world.treesNear(tank.x, tank.z, 2.6)) {
-        this.emit('tree', { t: tree, dir: tank.yaw + (tank.speed < 0 ? Math.PI : 0) });
-        tree.up = false;
-        tank.speed *= 0.86;
-      }
+      this.crushTrees(tank);
     }
     const surface = this.surfaceFor(tank, tank.x, tank.z);
     tank.y = approach(tank.y, surface, 1 - Math.exp(-dt * 16));
@@ -259,6 +255,14 @@ export const tankMethods = {
     }
     tank.vx = Math.sin(tank.yaw) * tank.speed;
     tank.vz = Math.cos(tank.yaw) * tank.speed;
+  },
+
+  crushTrees(tank) {
+    for (const tree of this.world.treesNear(tank.x, tank.z, 2.6)) {
+      this.emit('tree', { t: tree, dir: tank.yaw + (tank.speed < 0 ? Math.PI : 0) });
+      tree.up = false;
+      tank.speed *= 0.86;
+    }
   },
 
   /** Push the tank out of other vehicles and out of deep water. Ramming crushes light enemies. */

@@ -39,7 +39,8 @@ export const gunMethods = {
       py: from.y,
       pz: from.z,
     });
-    this.emit('fire', { by, kind: round.kind, p: from, d: aimed });
+    const { left } = this.shots.at(-1);
+    this.emit('fire', { by, kind: round.kind, p: from, d: aimed, v: round.v, left });
   },
 
   moveShots(dt) {

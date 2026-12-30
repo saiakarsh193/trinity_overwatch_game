@@ -46,10 +46,11 @@ export const messageMethods = {
 
   /** One-line states such as "Being airlifted" sit in the corner, just above the ability buttons. */
   stateLine(text, unit, height, color) {
+    const above = this.states++ * 2.3; // a second one goes on top of the first
     this.text(
       text,
       this.em * 3,
-      height - this.em * (unit.tank ? 27 : 24),
+      height - this.em * ((unit.tank ? 27 : 24) + above),
       this.em * 1.65,
       color,
       'left',

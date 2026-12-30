@@ -1,4 +1,5 @@
 // What is painted on top of the bare ground: roads, tracks, fields, yards, trenches and pits.
+import { canvas } from './noise-map.js';
 import { rng } from '../world/maths.js';
 import { HALF } from '../world/world.js';
 
@@ -6,7 +7,7 @@ import { HALF } from '../world/world.js';
 const at = (v) => (v + HALF) / 2;
 
 const CROPS = {
-  wheat: ['#b0954f', '#8f7638', 0.8],
+  wheat: ['#a3905c', '#857143', 0.8],
   plough: ['#6a513a', '#4f3a28', 1.1],
   hay: ['#8f9152', '#7b7d44', 1.6],
 };
@@ -180,6 +181,34 @@ function craters(g, w) {
   }
 }
 
+/** Trees and buildings keep light off the ground around them. */
+function shade(g, w) {
+  const blot = canvas(32, 32, (q) => {
+    const grd = q.createRadialGradient(16, 16, 0, 16, 16, 16);
+    grd.addColorStop(0, 'rgba(14,18,10,.5)');
+    grd.addColorStop(0.45, 'rgba(14,18,10,.3)');
+    grd.addColorStop(1, 'rgba(14,18,10,0)');
+    q.fillStyle = grd;
+    q.fillRect(0, 0, 32, 32);
+  });
+  for (const t of w.trees) {
+    const r = (t.kind === 'oak' ? 2.3 : 2) * t.s;
+    g.drawImage(blot, at(t.x) - r, at(t.z) - r, r * 2, r * 2);
+  }
+  g.lineJoin = 'round';
+  g.fillStyle = g.strokeStyle = 'rgba(12,13,14,.11)';
+  for (const s of w.solids) {
+    g.save();
+    g.translate(at(s.x), at(s.z));
+    g.rotate(-(s.yaw || 0));
+    for (const wide of [0.4, 0.9, 1.5, 2.1]) {
+      g.lineWidth = wide;
+      g.strokeRect(-s.hw / 2, -s.hd / 2, s.hw, s.hd);
+    }
+    g.restore();
+  }
+}
+
 export function paintDetails(g, w) {
   g.lineJoin = g.lineCap = 'round';
   villageFields(g, w);
@@ -196,4 +225,5 @@ export function paintDetails(g, w) {
   sites(g, w);
   roads(g, w);
   craters(g, w);
+  shade(g, w);
 }

@@ -82,6 +82,7 @@ export class Hud {
   }
 
   draw(game, kind, cam, rect, device, solo) {
+    this.states = 0;
     const ctx = this.ctx;
     const { w: width, h: height } = rect;
     const unit = game[kind];

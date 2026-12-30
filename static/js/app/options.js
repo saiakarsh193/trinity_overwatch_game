@@ -52,6 +52,7 @@ export const settingsScreen = new Settings(
       },
     },
     { name: 'Screen split', ...splitOption },
+    { name: 'Performance line', ...toggleOption('stats') },
   ],
   () => {
     applyOptions();

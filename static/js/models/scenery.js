@@ -501,7 +501,7 @@ export function buildScenery(world, kit) {
         add(
           root,
           'stone',
-          new THREE.IcosahedronGeometry(s, 0),
+          new THREE.IcosahedronGeometry(s, 1),
           x,
           world.heightAt(x, z) + s * 0.25,
           z,

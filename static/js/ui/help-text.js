@@ -72,8 +72,12 @@ const BRIEF = [
     'Each sector has one: a minefield (a mine costs a tank 3 to 5% health), fuel tanks that blow up what is next to them, a drone nest, or decoy tanks.',
   ],
   [
+    'Playing online',
+    'Press Play online in the lobby and create a room, then send the link or the code. Everyone picks a vehicle and gets the whole screen. The match runs on the PC of the player who made the room, so it ends if they leave. Anyone else can drop out and come back.',
+  ],
+  [
     'Third player: the Ghost',
-    'A fast, light tank that enemies cannot detect unless it gets near them: any ground enemy within 25 m detects it at once (red ring around the Ghost), within 35 m after 2 seconds (amber ring). Being spotted, or firing its gun or a missile, widens the red ring to 100 m for 10 seconds. Get out of that ring, or stay clear for 10 seconds, to hide again. With it in play, only the Ghost can hack towers and destroy jammers and SAM launchers. It floats, so it can cross rivers and lakes anywhere. It replaces the escort tank, so the stranded crew adds armour instead.',
+    'A fast stealth car that enemies cannot detect unless it gets near them: any ground enemy within 25 m detects it at once (red ring around the Ghost), within 35 m after 2 seconds (amber ring). Being spotted, or firing its gun or a missile, widens the red ring to 100 m for 10 seconds. Get out of that ring, or stay clear for 10 seconds, to hide again. With it in play, only the Ghost can hack towers and destroy jammers and SAM launchers. It floats, so it can cross rivers and lakes anywhere. It replaces the escort tank, so the stranded crew adds armour instead.',
   ],
   [
     'Hidden finds',

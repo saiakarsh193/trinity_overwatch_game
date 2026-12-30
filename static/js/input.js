@@ -91,7 +91,7 @@ export class Input {
     this.held = new Map();
     this.devices = new Map();
     addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input')) {
         return;
       }
       if (HOLD.includes(e.code)) {

@@ -37,6 +37,9 @@ import { weatherMethods } from './weather.js';
 import { rng } from '../world/maths.js';
 import { World } from '../world/world.js';
 
+/** Longest step the rules take at once, in seconds. */
+export const STEP = 0.018;
+
 export class Game {
   constructor(opts) {
     this.world = new World(opts.seed);
@@ -267,17 +270,10 @@ export class Game {
     this.alive = this.livingEnemies();
     this.updateWeather(dt);
     this.updateDay(dt);
-    this.updateWires(controls, dt);
     for (const unit of this.units) {
-      this.updateWheel(unit, controls[unit.kind], dt);
-      this.updateUpgrades(unit, controls[unit.kind], dt);
-    }
-    this.updateHelicopter(this.hawk, controls.hawk, dt);
-    for (const tank of this.tanks) {
-      this.updateTank(tank, controls[tank.kind], dt);
+      this.playControls(unit, controls[unit.kind], dt);
     }
     this.updateStealth(dt);
-    this.updateLaser(dt, controls.hawk);
     this.updateSensors(dt);
     updateEscorts(this, dt);
     updateDrones(this, dt);
@@ -296,6 +292,43 @@ export class Game {
     this.updateTwists(dt);
     this.updateRoutes(dt);
     this.foes = this.foes.filter((e) => e.hp > 0 || e.dead < 1);
+  }
+
+  /** Controls of a player in another browser come as `frames`: what they pressed since the last step, each with its own length. */
+  playControls(unit, controls, dt) {
+    if (!controls.frames) {
+      this.updatePlayer(unit, controls, dt);
+      return;
+    }
+    for (const frame of controls.frames) {
+      this.timeline?.rewind(frame.seen); // enemies stand where that player saw them
+      this.playFrame(unit, frame.input, frame.dt);
+      this.timeline?.restore();
+    }
+  }
+
+  /** One frame of a player's controls, in steps the rules can take. Both browsers run this, so they agree. */
+  playFrame(unit, input, dt) {
+    const steps = Math.max(1, Math.ceil(dt / STEP));
+    for (let i = 0; i < steps; i++) {
+      this.updatePlayer(unit, input, dt / steps);
+      input.hit = {};
+      input.mouse = null;
+    }
+  }
+
+  /** Everything a player's own controls do. */
+  updatePlayer(unit, input, dt) {
+    unit.noAssist = !!input.noAssist;
+    this.updateWires(unit, input, dt);
+    this.updateWheel(unit, input, dt);
+    this.updateUpgrades(unit, input, dt);
+    if (unit === this.hawk) {
+      this.updateHelicopter(unit, input, dt);
+      this.updateLaser(dt, input);
+    } else {
+      this.updateTank(unit, input, dt);
+    }
   }
 
   /** Computer-driven company: escort tanks and drones. */

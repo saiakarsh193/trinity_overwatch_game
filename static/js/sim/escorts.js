@@ -5,7 +5,7 @@ import { clamp, wrap } from '../world/maths.js';
 
 const gun = (o) => ({ land: 1, ...o });
 
-const ESCORT = {
+export const ESCORT = {
   cannon: {
     name: 'Escort',
     hp: 300,

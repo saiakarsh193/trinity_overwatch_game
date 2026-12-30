@@ -15,6 +15,7 @@ export function buildBattlefield() {
   app.game.startWeather(options.weather);
   app.game.startDay(options.time);
   app.stage = new Stage(renderer, app.game);
+  app.solids = app.game.world.solids.length;
   hud.reset(app.stage.land.paintMap());
   app.rebuildTimer = null;
   const c = $('map');

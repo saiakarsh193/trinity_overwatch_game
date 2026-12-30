@@ -19,6 +19,8 @@ export const app = {
   solo: null, // the vehicle being driven when one person plays alone
   mapBy: null, // the device that opened the shared map
   chooser: null, // the device that pressed a menu button
+  online: null, // the room this browser is in, see online.js
+  solids: 0, // buildings on the battlefield before a match adds its own
   row: 0, // highlighted lobby row
   width: 0,
   height: 0,
@@ -28,6 +30,9 @@ export const app = {
   nextBeep: 0,
   rebuildTimer: null,
 };
+
+/** The one vehicle this screen follows, or null when several players share it. */
+export const viewer = () => app.solo || app.online?.role || null;
 
 export const ROLES = ['hawk', 'hammer', 'ghost'];
 
@@ -50,6 +55,7 @@ export const options = {
   sens: { hawk: 100, hammer: 100 },
   assist: true,
   buzz: true,
+  stats: true, // the small line with frame rate and ping
   volume: 100,
   seed: 1 + Math.floor(Math.random() * 9999),
   invert: {},

@@ -2,7 +2,7 @@
 import { approach, dist, flat, turnTo } from './geometry.js';
 import { clamp, wrap } from '../world/maths.js';
 
-const DRONE = {
+export const DRONE = {
   name: 'Drone',
   air: true,
   hp: 90,

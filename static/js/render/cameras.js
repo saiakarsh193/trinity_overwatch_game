@@ -1,5 +1,6 @@
 // Stage: each player's camera, and drawing one view.
 import * as THREE from 'three';
+import { air, setColor } from './atmosphere.js';
 import { uClear } from './plants.js';
 import { clamp } from '../world/maths.js';
 
@@ -150,6 +151,8 @@ export const cameraMethods = {
     this.hemi.intensity = 0.7;
     scene.environmentIntensity = 0.3;
     scene.fog.color.set('#30363a');
+    setColor(air.haze, scene.fog.color);
+    air.glow.x = air.glow.y = air.glow.z = air.mist.x = 0;
     scene.fog.far = this.daylight.far * this.game.weather.thermal; // heat shows through fog better
     this.land.sky.visible = false;
     scene.background = color.clone().set('#20262a');
@@ -176,6 +179,7 @@ export const cameraMethods = {
     scene.environmentIntensity = look.environment;
     scene.fog.color.copy(look.haze);
     scene.fog.far = look.far;
+    this.clearAir();
     this.land.sky.visible = true;
     scene.background = null;
     for (const model of this.models.values()) {

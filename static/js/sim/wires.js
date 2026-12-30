@@ -13,19 +13,20 @@ const shuffled = (list, rnd) => {
 };
 
 export const wireMethods = {
-  /** Runs before the vehicles, so the hacker's buttons work the wires instead of the tank while they are open. */
-  updateWires(controls, dt) {
-    if (!this.wires) {
-      const by = this.hacker();
-      const sector = controls[by.kind].hit.a && this.towerInReach();
+  /** Runs before the vehicle, so the hacker's buttons work the wires instead of the tank while they are open. */
+  updateWires(unit, input, dt) {
+    const { wires } = this;
+    if (!wires) {
+      const sector = input.hit.a && unit === this.hacker() && this.towerInReach();
       if (sector) {
-        this.openWires(sector, by);
-        controls[by.kind].hit = {};
+        this.openWires(sector, unit);
+        input.hit = {};
       }
       return;
     }
-    const { wires } = this;
-    const input = controls[wires.by.kind];
+    if (unit !== wires.by) {
+      return;
+    }
     if (wires.by.hp <= 0 || this.hawk.hook === wires.by) {
       this.wires = null;
       this.note('Hack interrupted', 'both', 'alert');
@@ -65,7 +66,7 @@ export const wireMethods = {
       at: 0,
       left: HACK.seconds,
     };
-    this.emit('lock', { by });
+    this.emit('lock', { by, to: by.kind });
   },
 
   /** Is this socket already taken? */
@@ -80,7 +81,7 @@ export const wireMethods = {
     do {
       wires.at = (wires.at + step + HACK.wires) % HACK.wires;
     } while (this.socketUsed(wires.at));
-    this.emit('choose', { u: wires.by });
+    this.emit('choose', { u: wires.by, to: wires.by.kind });
   },
 
   connectWire() {
@@ -92,7 +93,7 @@ export const wireMethods = {
     if (wires.done === HACK.wires) {
       return this.closeWires(true);
     }
-    this.emit('rack');
+    this.emit('rack', { to: wires.by.kind });
     wires.at = wires.to.findIndex((_, i) => !this.socketUsed(i));
   },
 

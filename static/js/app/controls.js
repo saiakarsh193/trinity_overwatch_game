@@ -19,6 +19,7 @@ export function readControls(busy) {
           mouse: d.mouse,
           invert: !!options.invert[role],
           sens: options.sens[role] / 100,
+          noAssist: !options.assist,
         }
       : idleInput(!!app.solo && role === 'hawk' && !!app.game.hawk.zoom && !!app.game.hawk.lock);
     if (busy[role]) {
@@ -30,6 +31,9 @@ export function readControls(busy) {
 
 export const clearPresses = (c) => {
   c.hit = {};
+  if (c.frames) {
+    c.frames = []; // a distant player's controls are used once
+  }
   if (c.mouse) {
     c.mouse = null;
   }

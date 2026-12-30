@@ -105,7 +105,7 @@ export const aimingMethods = {
   /** Light gun assist: a target just off the crosshair pulls the sight a little and bends shots part of the way. It never holds on. */
   aimAssist(unit, dt) {
     unit.near = null;
-    if (unit.hp <= 0 || unit.lock || this.noAssist) {
+    if (unit.hp <= 0 || unit.lock || unit.noAssist) {
       return;
     }
     const { eye, dir } = this.view(unit);
@@ -173,8 +173,9 @@ export const aimingMethods = {
     if (!unit) {
       return at;
     }
-    const time = dist(from, unit) / speed;
-    return V3(unit.x + unit.vx * time, unit.y + unit.h + (unit.vy || 0) * time, unit.z + unit.vz * time);
+    const now = unit.now || unit; // where it really is, if it stands where a distant player saw it
+    const time = dist(from, now) / speed;
+    return V3(now.x + unit.vx * time, now.y + unit.h + (unit.vy || 0) * time, now.z + unit.vz * time);
   },
 
   passesThrough(from, to, target, extra = 0) {

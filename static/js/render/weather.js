@@ -1,6 +1,8 @@
 // What the weather looks like: haze, clouds, light, rain and lightning. The rules are in sim/weather.js.
 import * as THREE from 'three';
+import { air, setColor } from './atmosphere.js';
 import { mixDaylight } from './daylight.js';
+import { uWind } from './plants.js';
 import { clamp, lerp } from '../world/maths.js';
 
 const FOGGY = 470; // metres you can see in the thickest fog
@@ -100,6 +102,10 @@ export const weatherLookMethods = {
     scene.fog.color.copy(look.haze);
     scene.fog.near = look.near;
     scene.fog.far = look.far;
+    look.mist = lerp(0.00075, 0.0003, T.night) * (1 + dark * 0.8) + fog * 0.002;
+    look.glow = 0.34 * (1 - Math.max(fog, dark) * 0.95) * (1 - T.night * 0.9);
+    this.clearAir();
+    uWind.value = 1 + Math.hypot(push.x, push.z) * 0.12 + dark * 0.6;
     this.colorSky(fog, dark, flicker);
     for (const sprites of [this.fx.puff, this.fx.fire]) {
       const { uniforms } = sprites.mesh.material;
@@ -114,6 +120,15 @@ export const weatherLookMethods = {
     this.moveRain(dt, rain, push);
     this.bolt.visible = this.flash > 0.25;
     this.bolt.material.opacity = clamp(flicker * 1.6, 0, 1);
+  },
+
+  /** Hand the haze of the moment to every material. */
+  clearAir() {
+    const { daylight: T, look } = this;
+    setColor(air.haze, look.haze);
+    setColor(air.glow, T.sunC, look.glow);
+    Object.assign(air.sun, { x: T.sun.x, y: T.sun.y, z: T.sun.z });
+    air.mist.x = look.mist;
   },
 
   colorSky(fog, dark, flicker) {

@@ -1,10 +1,10 @@
 # Trinity Overwatch
 
-A split-screen co-op game for two or three players on one PC. One flies the helicopter, one drives the tank, and an optional third drives the Ghost, a fast stealth tank.
+A co-op game for two or three players, made for **split screen on one PC**. You can also play **online**, each on your own screen. One flies the helicopter, one drives the tank, and an optional third drives the Ghost, a stealth assault car.
 
 You need each other: only the tank carries long-range missiles, and they only fly to where the helicopter points its laser.
 
-![Three-way split screen: the helicopter lasers a tank while a missile flies in](docs/images/battle.jpg)
+![Three-way split screen: helicopter, tank and Ghost attack a base together](docs/images/battle.jpg)
 
 ## Quick start
 
@@ -35,7 +35,7 @@ The map is split into 3, 5 or 7 enemy sectors. For each one:
 
 After the last sector comes **Goliath**, a giant tank heading for your home base. Destroy it to win.
 
-![Goliath, a giant tank, with its guards](docs/images/goliath.jpg)
+![Goliath, a giant tank](docs/images/goliath.jpg)
 
 You also pick upgrades after every capture, and find hidden rewards around the map. Maps are generated from a seed, and weather and time of day change as you play.
 
@@ -49,7 +49,7 @@ You also pick upgrades after every capture, and find hidden rewards around the m
 
 ## Setup
 
-You need **Python 3.9 or newer** and a current **Chrome or Edge**. Flask is the only package, and there is no build step. First get the code:
+You need **Python 3.11 or newer** and a current **Chrome or Edge**. It uses FastAPI and Uvicorn, and there is no build step. First get the code:
 
 ```powershell
 git clone https://github.com/saiakarsh193/trinity_overwatch_game.git
@@ -89,17 +89,35 @@ pip install -r requirements.txt
 python app.py
 ```
 
-### Start a match
+### Start a split-screen match
 
 1. Open http://localhost:5050. Use `localhost`, not your PC's IP address: browsers only share controllers with local or https pages.
 2. Connect the controllers by USB or Bluetooth, and press **A / ✕** on each one to join.
 3. Press **Menu / Options** to start. `F` in the lobby makes it fullscreen.
 
-### If something doesn't work
+## Play online
+
+![Online room with its code and free vehicles](docs/images/online-room.jpg)
+
+1. Press **Play online** in the lobby, then **Create a room**.
+2. Send the others the link or the five-letter code. Each player picks a vehicle.
+3. The player who made the room starts the match. Everyone gets the full screen.
+
+The match runs in the browser of the player who made the room, so it needs their tab open and ends if they leave. Anyone else can drop out and come back. The game hides normal internet delay, and the line at the top right shows your ping.
+
+**Reaching your friends:** by default only your own PC can open the game. Everyone has to open the same address, and browsers only share controllers with `https` pages or `localhost`. Two ways to do that:
+
+- **A tunnel from your PC:** with the game running, `cloudflared tunnel --url http://localhost:5050` prints an `https` address to share. Install it with `winget install Cloudflare.cloudflared`.
+- **A server:** run `app.py` on any host that supports WebSockets, with `HOST=0.0.0.0` and `https` in front of it. Rooms live in memory, so use a single process.
+
+There are no accounts, so anyone with the address can open the game and create rooms. Close the tunnel when you're done.
+
+## If something doesn't work
 
 - **Controller not found:** click the page once, then press any button on the controller.
 - **Port 5050 is taken:** choose another with `$env:PORT = 8000` before starting the game.
-- **Low frame rate:** turn on hardware acceleration in the browser settings, and close other heavy tabs.
+- **Low frame rate:** turn on hardware acceleration in the browser settings, and close other heavy tabs. The line at the top right shows frame rate and load; turn it off in Settings.
+- **"Different version" when joining a room:** reload the page. Everyone needs the same version of the game.
 
 ## Controls
 
@@ -113,7 +131,7 @@ Settings shows the layout for every vehicle and for the keyboard, and lights up 
 
 ## Code
 
-`app.py` is a small Flask server. The game is plain JavaScript modules in `static/js`, drawn with [Three.js](https://threejs.org), which is included.
+`app.py` is a small FastAPI server, and `rooms.py` passes messages between online players. The game is plain JavaScript modules in `static/js`, drawn with [Three.js](https://threejs.org), which is included.
 
 | Folder | What is in it |
 |---|---|
@@ -121,6 +139,7 @@ Settings shows the layout for every vehicle and for the keyboard, and lights up 
 | `sim/` | The rules, with no drawing. Tune the game in [`config.js`](static/js/sim/config.js) |
 | `world/` | Generated hills, rivers, roads, bridges, forests and path finding |
 | `models/`, `render/` | Vehicles and buildings, and the 3D scene |
+| `net/` | Online play: sending the match, hiding delay, rooms |
 | `ui/` | On-screen display, maps, settings and help |
 
 More detail is in the [file guide](docs/rules.md#file-guide).

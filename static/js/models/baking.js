@@ -1,6 +1,7 @@
 // Bakes a model into a few meshes once, then dresses each copy in its own paint. Camouflage and track textures.
 import * as THREE from 'three';
 import { canvasTexture, mergeMeshes } from './shapes.js';
+import { worn } from '../render/surfaces.js';
 
 const SLOTS = Object.fromEntries(
   ['paint', 'team', 'crew', 'dark', 'metal', 'glass', 'glow', 'blur', 'trackL', 'trackR'].map((n) => {
@@ -161,9 +162,16 @@ export const linkMap = () =>
     true,
   ));
 
+/** Painted metal, rubber or glass. Everything but glass shows some wear. */
+export function std(color, roughness, metalness = 0, extra = {}) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+  if (roughness > 0.1) {
+    m.onBeforeCompile = worn;
+  }
+  return m;
+}
+
 function materials(look) {
-  const std = (color, roughness, metalness = 0, extra = {}) =>
-    new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
   const tread = () => {
     const t = linkMap().clone();
     t.needsUpdate = true;

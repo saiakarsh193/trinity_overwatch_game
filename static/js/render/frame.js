@@ -56,6 +56,7 @@ export const frameMethods = {
       this.puffT = 0.09;
       this.spawnDustAndSmoke();
     }
+    this.drawContact();
     this.drawTracers();
     this.drawMissiles(dt);
     this.drawCrates();

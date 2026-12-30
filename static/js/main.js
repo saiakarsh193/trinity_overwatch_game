@@ -3,10 +3,12 @@ import * as audio from './audio.js';
 import { buildBattlefield } from './app/battlefield.js';
 import { resize } from './app/layout.js';
 import { showLobby, swapSeats } from './app/lobby.js';
-import { frame, tick } from './app/loop.js';
+import { frame, keepHosting, tick } from './app/loop.js';
 import { backToLobby, pauseMatch, openSharedMap, resumeMatch, startMatch } from './app/match.js';
+import { returnToRoom } from './app/online.js';
+import { setUpOnlineMenu } from './app/online-menu.js';
 import { applyOptions, openSettings } from './app/options.js';
-import { $, app, hud, input, options, renderer } from './app/state.js';
+import { $, ROLES, app, hud, input, options, renderer, viewer } from './app/state.js';
 
 function toggleFullscreen() {
   audio.unlock();
@@ -23,12 +25,15 @@ $('swap').onclick = () => swapSeats();
 $('settingsOpen').onclick = () => openSettings();
 $('howOpen').onclick = () => openSettings('win');
 $('full').onclick = toggleFullscreen;
+for (const role of ROLES) {
+  $(`seat-${role}`).onclick = () => app.online?.takeSeat(role);
+}
 
 // Pause screen
-$('resume').onclick = resumeMatch;
+$('resume').onclick = () => (app.online ? app.online.resume() : resumeMatch());
 $('pauseMap').onclick = () => openSharedMap(app.chooser || app.seats[0].id);
 $('pauseSettings').onclick = () =>
-  openSettings(app.solo || app.seats.find((s) => s.id === app.chooser)?.role);
+  openSettings(viewer() || app.seats.find((s) => s.id === app.chooser)?.role);
 $('quit').onclick = backToLobby;
 
 // Results
@@ -42,13 +47,16 @@ $('lobby').onclick = backToLobby;
 addEventListener('pointerdown', () => audio.unlock());
 addEventListener('keydown', (e) => {
   audio.unlock();
+  if (e.target.matches?.('input')) {
+    return;
+  }
   if (e.code === 'F11' || (e.code === 'KeyF' && app.screen !== 'play' && !e.repeat)) {
     e.preventDefault();
     toggleFullscreen();
   }
 });
 $('hud').addEventListener('click', () => {
-  if (app.screen === 'play' && app.seats.some((s) => s.id === 'kb')) {
+  if (app.screen === 'play' && (app.online || app.seats.some((s) => s.id === 'kb'))) {
     $('hud').requestPointerLock?.();
   }
 });
@@ -59,7 +67,7 @@ addEventListener('contextmenu', (e) => {
 });
 addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
+  if (document.hidden && !app.online) {
     pauseMatch();
   }
 });
@@ -74,6 +82,9 @@ window.hawkHammer = {
   },
   get state() {
     return app.screen;
+  },
+  get online() {
+    return app.online;
   },
   get solo() {
     return app.solo;
@@ -90,5 +101,9 @@ buildBattlefield();
 applyOptions();
 app.screen = 'menu';
 resize();
-showLobby();
+setUpOnlineMenu();
+if (!returnToRoom(options.name || 'Player')) {
+  showLobby();
+}
+keepHosting();
 requestAnimationFrame(frame);

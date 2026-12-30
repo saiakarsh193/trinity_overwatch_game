@@ -1,6 +1,6 @@
 // Puts tanks together, including the players' tanks and the escorts.
 import * as THREE from 'three';
-import { bake, camo, dress, linkMap } from './baking.js';
+import { bake, camo, dress, linkMap, std } from './baking.js';
 import { Q, SIDES, box, rbox } from './shapes.js';
 import { HULL } from './tank-hulls.js';
 import { GUN, TURRET } from './tank-turrets.js';
@@ -8,8 +8,6 @@ import { GUN, TURRET } from './tank-turrets.js';
 const cyl = (r1, r2, h, n = 16, open = false) => new THREE.CylinderGeometry(r1, r2, h, n, 1, open);
 /** look = { paint, team, crew, dark, glow, toy }: colours for one tank. crew colours the turret. guns = one or two weapons. */
 export function buildTank(hull, guns, look, scale = 1) {
-  const std = (color, roughness, metalness = 0, extra = {}) =>
-    new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
   const crew = look.crew || look.team;
   const tread = () => {
     const t = linkMap().clone();
@@ -161,26 +159,5 @@ export const buildEscort = (type, look) => {
   const t = buildTank('warhound', type, look, 1.5);
   t.root.remove(t.bar);
   t.frame.remove(t.shield);
-  return t;
-};
-
-/** The third player's jammer ghost: a small, low scout hull with a twin rocket box. */
-export const buildGhost = (look) => {
-  const t = buildTank('scout', 'auto', look, 1.75);
-  t.root.remove(t.bar);
-  t.frame.remove(t.shield);
-  t.turret.add(
-    dress(
-      bake('ghostBox', (p) => {
-        p('paint', rbox(0.3, 0.26, 0.8, 0.03), 0.62, 0.42, -0.2);
-        for (const s of SIDES) {
-          p('dark', cyl(0.07, 0.07, 0.05, 12), 0.62 + s * 0.075, 0.42, 0.21, Q);
-        }
-        p('metal', cyl(0.015, 0.015, 0.9, 6), -0.3, 0.85, -0.45);
-        p('metal', cyl(0.015, 0.015, 0.7, 6), -0.42, 0.75, -0.45);
-      }),
-      t.mats,
-    ),
-  );
   return t;
 };

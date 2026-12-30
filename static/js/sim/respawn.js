@@ -83,7 +83,7 @@ export const respawnMethods = {
     if (step && bases.length > 1) {
       const i = bases.findIndex((b) => b.site === unit.spawnAt.site);
       unit.spawnAt = bases[(i + step + bases.length) % bases.length];
-      this.emit('choose', { u: unit });
+      this.emit('choose', { u: unit, to: unit.kind });
     }
   },
 
@@ -123,12 +123,41 @@ export const respawnMethods = {
   /** Used spare lives come back, and anyone sitting out returns. Nobody ever holds more than one. */
   restoreSpareLives() {
     for (const unit of this.units) {
+      if (unit.gone) {
+        continue; // that player left an online match
+      }
       if (this.isOut(unit)) {
         unit.wait = RESPAWN;
         unit.spawnAt = this.nearestFriendlyBase(unit);
       } else {
         unit.spare = 1;
       }
+    }
+  },
+
+  /** An online player left for good: their vehicle leaves the match, so the others can carry on without it. */
+  benchPlayer(unit) {
+    if (unit.gone) {
+      return;
+    }
+    unit.gone = true;
+    if (unit.hp > 0) {
+      unit.hp = 0;
+      this.emit('down', { u: unit });
+    }
+    if (this.hawk.hook === unit) {
+      this.hawk.hook = null;
+    }
+    Object.assign(unit, { wait: null, spare: 0, hook: null, lock: null });
+    this.note(`${this.name(unit)} left the match`, 'both', 'alert');
+  },
+
+  /** They came back: the vehicle returns the way a destroyed one does. */
+  unbenchPlayer(unit) {
+    if (unit.gone) {
+      unit.gone = false;
+      Object.assign(unit, { wait: RESPAWN, spawnAt: this.nearestFriendlyBase(unit), spare: 1, landed: true });
+      this.note(`${this.name(unit)} is back. On the field in ${RESPAWN} s`, 'both', 'good');
     }
   },
 

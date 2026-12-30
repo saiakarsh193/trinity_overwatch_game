@@ -4,12 +4,14 @@ import { buildBattlefield } from './battlefield.js';
 import { highlight } from './choice.js';
 import { arrangePanes, threePlayers } from './layout.js';
 import { showLobby } from './lobby.js';
-import { $, app, hud, options } from './state.js';
+import { leaveRoom } from './online.js';
+import { $, app, hud, options, viewer } from './state.js';
 import { labels } from '../input.js';
 import { SHARED } from '../ui/full-map.js';
 
 export function startMatch() {
-  if (app.screen !== 'menu' || !app.seats.length) {
+  const { online } = app;
+  if (app.screen !== 'menu' || !(online ? online.isHost && online.canStart : app.seats.length)) {
     return;
   }
   if (app.rebuildTimer) {
@@ -18,8 +20,18 @@ export function startMatch() {
     $('map').classList.remove('busy');
   }
   audio.unlock();
-  app.solo = app.seats.length === 1 ? app.seats[0].role : null;
+  app.solo = !online && app.seats.length === 1 ? app.seats[0].role : null;
   app.game.begin(app.stage.places.pad, { ...options, tanks: threePlayers() ? 2 : 1 });
+  enterMatch();
+  online?.startHosting();
+}
+
+/** Show the match that is ready in app.game. */
+export function enterMatch() {
+  if (app.online) {
+    app.seats = [{ id: app.online.device, role: app.online.role, n: 0 }];
+    app.lastFrame = performance.now();
+  }
   hud.reset(hud.map);
   app.screen = 'play';
   audio.play('go');
@@ -48,6 +60,8 @@ export function showResults() {
   $('winner').textContent = app.result.won ? 'Operation complete' : 'Operation failed';
   $('why').textContent = app.result.why;
   const mm = `${Math.floor(app.result.time / 60)}:${`${Math.floor(app.result.time % 60)}`.padStart(2, '0')}`;
+  $('again').hidden = $('lobby').hidden = !!app.online && !app.online.isHost;
+  $('overWait').hidden = !$('again').hidden;
   $('table').innerHTML = [
     ['Time', mm],
     ['Sectors taken', `${app.result.bases} of ${app.result.total}`],
@@ -63,7 +77,17 @@ export function showResults() {
   arrangePanes();
 }
 
+/** Leave the match for the lobby. In a room, the host takes everyone along and a guest leaves on their own. */
 export function backToLobby() {
+  if (app.online && !app.online.isHost) {
+    leaveRoom();
+    return;
+  }
+  app.online?.endMatch();
+  leaveMatch();
+}
+
+export function leaveMatch() {
   app.screen = 'menu';
   app.solo = null;
   audio.quiet();
@@ -79,6 +103,7 @@ export function pauseMatch(why = '') {
   }
   app.screen = 'pause';
   $('pauseWhy').textContent = why;
+  $('quit').firstChild.textContent = app.online && !app.online.isHost ? 'Leave the room ' : 'Back to lobby ';
   highlight('pause');
   document.exitPointerLock?.();
   audio.quiet();
@@ -86,7 +111,7 @@ export function pauseMatch(why = '') {
 }
 
 export function resumeMatch() {
-  if (app.screen !== 'pause') {
+  if (app.screen !== 'pause' && !(app.online && ['map', 'settings'].includes(app.screen))) {
     return;
   }
   app.screen = 'play';
@@ -99,7 +124,7 @@ export function openSharedMap(id) {
   const seat = app.seats.find((s) => s.id === id) || app.seats[0];
   app.mapBy = seat.id;
   app.screen = 'map';
-  hud.startMap(SHARED, app.game[app.solo || seat.role]);
+  hud.startMap(SHARED, app.game[viewer() || seat.role]);
   audio.play('click');
   arrangePanes();
 }

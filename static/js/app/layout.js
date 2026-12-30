@@ -12,7 +12,7 @@ export function resize() {
 }
 
 /** Three players: the helicopter gets the top half and the tanks share the bottom. */
-export const threePlayers = () => app.seats.length === 3;
+export const threePlayers = () => (app.online ? app.online.tanks === 2 : app.seats.length === 3);
 
 export const splitOption = {
   get: () => (threePlayers() ? 'Three-way' : options.split === 'side' ? 'Side by side' : 'Top and bottom'),
@@ -25,6 +25,9 @@ export const splitOption = {
 
 /** Screen area for each vehicle. Solo shows one large view with the other inset. */
 export function panes() {
+  if (app.online) {
+    return [{ kind: app.online.role, x: 0, y: 0, w: app.width, h: app.height }];
+  }
   if (app.solo) {
     const w = Math.round(app.width * 0.27);
     const h = Math.round(w * 0.62);

@@ -44,7 +44,7 @@ nav button:hover { background: none; color: var(--ink); }
 .seats { grid-area: 3 / 2; position: relative; justify-self: end; width: min(100%, 58rem); display: grid; grid-template-columns: repeat(3, 1fr); background: rgba(var(--deep), .8); border-radius: 16px; }
 article { padding: 1.3rem 1.5rem; display: grid; gap: .25rem; align-content: start; color: var(--dim); font-size: .95rem; }
 article + article { border-left: 1px solid var(--line); }
-article svg { width: 3.4rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; margin-bottom: .5rem; }
+article svg { width: 2.5rem; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; margin-bottom: .5rem; }
 article h2 { color: var(--ink); }
 article .who { margin-top: .7rem; }
 article.next .who { color: var(--ink); }
@@ -57,6 +57,25 @@ article .inv:empty { display: none; }
 @media (max-width: 620px) { .seats { grid-template-columns: 1fr; } article + article { border-left: 0; border-top: 1px solid var(--line); } }
 @media (max-height: 760px) { [data-state=menu] #menu { padding: 1.8rem 2.2rem; } h1 { font-size: 2.6rem; } .lead { gap: .7rem; } #menu .lead > p:first-of-type { margin-bottom: .5rem; } article { padding: 1rem 1.2rem; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Playing online */
+[hidden] { display: none !important; }
+#stats { position: fixed; z-index: 4; top: 2px; right: 8px; font-size: 11px; line-height: 13px; color: #fff; opacity: .72; text-shadow: 0 0 2px #000, 0 1px 2px #000; font-variant-numeric: tabular-nums; white-space: pre; pointer-events: none; }
+#notice { position: fixed; z-index: 5; top: 1rem; left: 50%; transform: translateX(-50%); padding: .55rem 1.1rem; border-radius: 10px; background: rgba(var(--deep), .88); font-size: .95rem; }
+#onlineForm, #room { display: grid; grid-template-columns: 1fr auto; gap: .7rem; align-items: end; padding-top: 1rem; border-top: 1px solid var(--line); }
+#onlineForm label { display: grid; gap: .25rem; color: var(--dim); font-size: .9rem; min-width: 0; }
+input { font: 500 1rem var(--font); color: var(--ink); background: var(--soft); border: 1px solid transparent; border-radius: 10px; padding: .62rem .8rem; width: 100%; }
+input:focus { outline: none; border-color: var(--accent); }
+input::placeholder { color: var(--dim); opacity: .6; }
+#code { text-transform: uppercase; letter-spacing: .12em; }
+#room p { grid-column: 1 / -1; color: var(--dim); font-size: .9rem; }
+#room p:empty { display: none; }
+#roomCode { grid-column: 1 / -1; margin: -.7rem 0 .1rem; font-size: 2.4rem; line-height: 1.1; font-weight: 600; letter-spacing: .14em; user-select: all; }
+#room button { justify-self: start; }
+.opt.locked button { visibility: hidden; }
+.opt.locked .roll { visibility: visible; cursor: default; background: none; }
+article.mine .who { color: var(--accent); }
+article.taken:not(.mine) svg, article.taken:not(.mine) .who { color: var(--ink); }
 
 /* Pause and results */
 .box { place-content: center; justify-items: center; gap: 1.2rem; background: rgba(var(--deep), .78); text-align: center; }

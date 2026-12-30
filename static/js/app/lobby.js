@@ -3,6 +3,7 @@ import * as audio from '../audio.js';
 import { rebuildSoon } from './battlefield.js';
 import { splitOption, threePlayers } from './layout.js';
 import { startMatch } from './match.js';
+import { showOnlineMenu } from './online-menu.js';
 import { openSettings } from './options.js';
 import { $, ROLES, app, input, options, save } from './state.js';
 import { DIFFICULTY, LENGTH, TIME_CHOICES, WEATHER_CHOICES } from '../sim/config.js';
@@ -53,14 +54,19 @@ const LOBBY_ROWS = [
       rebuildSoon();
     },
   },
-  { name: 'Screen split', ...splitOption },
+  { name: 'Screen split', ...splitOption, local: true },
 ];
+
+/** In a room everyone has a full screen, and only the host changes the match. */
+const visibleRows = () => LOBBY_ROWS.filter((row) => !app.online || !row.local);
+
+const locked = () => !!app.online && !app.online.isHost;
 
 export function showLobby() {
   $('options').replaceChildren(
-    ...LOBBY_ROWS.map((o, i) => {
+    ...visibleRows().map((o, i) => {
       const b = document.createElement('div');
-      b.className = `opt${i === app.row ? ' on' : ''}`;
+      b.className = `opt${i === app.row && !locked() ? ' on' : ''}${locked() ? ' locked' : ''}`;
       if (o.random) {
         b.innerHTML = `<span>${o.name}</span><button class="roll" title="New random seed">${o.get()}</button>`;
         b.querySelector('button').onclick = () => changeOption(i, 1);
@@ -73,6 +79,12 @@ export function showLobby() {
       return b;
     }),
   );
+  showOnlineMenu();
+  if (app.online) {
+    showRoomSeats();
+    return;
+  }
+  $('start').hidden = false;
   const next = ROLES.find((r) => !app.seats.some((s) => s.role === r));
   $('swap').hidden = !app.seats.length;
   for (const role of ROLES) {
@@ -103,9 +115,33 @@ export function showLobby() {
   save();
 }
 
+/** The vehicle cards and the start button while in a room. */
+function showRoomSeats() {
+  const { online } = app;
+  $('swap').hidden = true;
+  for (const role of ROLES) {
+    const el = $(`seat-${role}`);
+    const member = online.memberIn(role);
+    el.classList.toggle('taken', !!member);
+    el.classList.toggle('mine', !!member && role === online.role);
+    el.classList.toggle('next', !member);
+    el.querySelector('.who').textContent = online.seatText(role);
+    el.querySelector('.inv').textContent =
+      role === online.role && options.invert[role] ? 'Look up/down inverted' : '';
+  }
+  $('start').hidden = !online.isHost;
+  $('start').disabled = !online.canStart;
+  $('start').textContent = 'Start operation';
+  $('hint').textContent = online.hint;
+}
+
 function changeOption(i, d) {
+  if (locked()) {
+    return;
+  }
   app.row = i;
-  LOBBY_ROWS[i].step(d);
+  visibleRows()[i].step(d);
+  app.online?.shareOptions();
   audio.play('click');
   showLobby();
 }
@@ -147,7 +183,59 @@ function fillEmptySeats() {
   }
 }
 
+/** Buttons in a room. Every controller here belongs to the same player. */
+function updateRoomLobby() {
+  const { online } = app;
+  for (const { hit } of input.devices.values()) {
+    if (hit.back) {
+      return openSettings(online.role);
+    }
+    if (hit.start) {
+      return startMatch();
+    }
+    if (hit.ok && !online.role) {
+      online.takeFreeSeat();
+    }
+    if (hit.x) {
+      online.nextSeat();
+    }
+    if (hit.y && online.role) {
+      options.invert[online.role] = !options.invert[online.role];
+      audio.play('click');
+      showLobby();
+    }
+    chooseRow(hit);
+  }
+}
+
+/** Up and down pick a row, left and right change it. */
+function chooseRow(hit) {
+  if (locked()) {
+    return;
+  }
+  const rows = visibleRows();
+  app.row = Math.min(app.row, rows.length - 1);
+  if (hit.lu || hit.ld) {
+    app.row = (app.row + (hit.ld ? 1 : rows.length - 1)) % rows.length;
+    audio.play('click');
+    showLobby();
+  }
+  const { random } = rows[app.row];
+  if (random && (hit.a || hit.ok)) {
+    changeOption(app.row, 1);
+  } else if (!random && (hit.ll || hit.lr)) {
+    changeOption(app.row, hit.lr ? 1 : -1);
+  }
+}
+
 export function updateLobby() {
+  if (document.activeElement?.matches('input')) {
+    return; // typing a name or a code
+  }
+  if (app.online) {
+    updateRoomLobby();
+    return;
+  }
   for (const [id, d] of input.devices) {
     const seat = app.seats.find((s) => s.id === id);
     const hit = d.hit;
@@ -183,16 +271,6 @@ export function updateLobby() {
       audio.play('click');
       showLobby();
     }
-    if (hit.lu || hit.ld) {
-      app.row = (app.row + (hit.ld ? 1 : LOBBY_ROWS.length - 1)) % LOBBY_ROWS.length;
-      audio.play('click');
-      showLobby();
-    }
-    const { random } = LOBBY_ROWS[app.row];
-    if (random && (hit.a || hit.ok)) {
-      changeOption(app.row, 1);
-    } else if (!random && (hit.ll || hit.lr)) {
-      changeOption(app.row, hit.lr ? 1 : -1);
-    }
+    chooseRow(hit);
   }
 }

@@ -40,7 +40,7 @@ export const helicopterMethods = {
     if (heli.rack < heli.rackMax && (heli.rackTimer += dt) > SMALL_MISSILE.load) {
       heli.rack++;
       heli.rackTimer = 0;
-      this.emit('rack');
+      this.emit('rack', { to: 'hawk' });
     }
     if (!input.hit.r3) {
       return;

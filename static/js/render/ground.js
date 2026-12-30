@@ -1,8 +1,8 @@
 // Ground textures and the painted battlefield map.
 import * as THREE from 'three';
 import { paintDetails } from './ground-details.js';
+import { canvas, detailMap, turfMap } from './noise-map.js';
 import { clamp, lerp, smooth } from '../world/maths.js';
-import { Noise } from '../world/noise.js';
 import { CELL, HALF, N } from '../world/world.js';
 
 /** The ground is drawn in chunks: cells per side, chunks per side, and size in metres (128). */
@@ -10,47 +10,8 @@ export const CH = 32;
 export const CN = N / CH;
 export const CS = CH * CELL;
 
-export const canvas = (w, h, draw) => {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  draw(c.getContext('2d', { willReadFrequently: true }), w, h);
-  return c;
-};
-
 export const tex = (c, o = {}) =>
   Object.assign(new THREE.CanvasTexture(c), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8, ...o });
-
-let detail = null;
-
-/** Tiling noise: red = fine grain, green = patches, blue = broad stains. */
-export function detailMap() {
-  if (detail) {
-    return detail;
-  }
-  const n = new Noise(5);
-  const s = 512;
-  const c = canvas(s, s, (g) => {
-    const d = g.createImageData(s, s);
-    for (let y = 0; y < s; y++) {
-      for (let x = 0; x < s; x++) {
-        const u = x / s;
-        const v = y / s;
-        const k = (y * s + x) * 4;
-        d.data[k] = 128 + 190 * (n.at(u * 64, v * 64, 64) * 0.55 + n.at(u * 128, v * 128, 128) * 0.45);
-        d.data[k + 1] = 128 + 190 * n.fbm(u * 12, v * 12, 4, 12);
-        d.data[k + 2] = 128 + 200 * n.fbm(u * 4 + 0.5, v * 4, 3, 4);
-        d.data[k + 3] = 255;
-      }
-    }
-    g.putImageData(d, 0, 0);
-  });
-  return (detail = Object.assign(new THREE.CanvasTexture(c), {
-    wrapS: THREE.RepeatWrapping,
-    wrapT: THREE.RepeatWrapping,
-    anisotropy: 8,
-  }));
-}
 
 /** The ground picture is painted at 2 m per pixel, then enlarged this many times for crisp roads and tracks. */
 const SHARPER = 4;
@@ -163,30 +124,43 @@ export function groundMaterial(map) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.96, metalness: 0 });
   m.onBeforeCompile = (s) => {
     s.uniforms.uDetail = { value: detailMap() };
+    s.uniforms.uTurf = { value: turfMap() };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vN = normal;');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vW; varying vec3 vN; uniform sampler2D uDetail; float grain;',
+        `#include <common>
+        varying vec3 vW; varying vec3 vN; uniform sampler2D uDetail, uTurf; float grain, nearK, grassy, cliff;
+        // the same picture at two sizes and angles, so that it does not visibly repeat
+        vec2 turfAt(vec2 p) { return texture2D(uTurf, p * .24).rg * .62 + texture2D(uTurf, mat2(.8, -.6, .6, .8) * p * .083).rg * .38; }
+        float bumpAt(vec2 p) { vec2 t = turfAt(p); return mix(t.g, t.r, grassy); }`,
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        float far = length(vViewPosition), nearK = 1. - smoothstep(25., 260., far), cliff = smoothstep(.80, .68, normalize(vN).y);
+        float far = length(vViewPosition); nearK = 1. - smoothstep(18., 150., far);
+        cliff = smoothstep(.80, .68, normalize(vN).y);
+        vec3 paint = diffuseColor.rgb;
+        grassy = smoothstep(1.02, 1.2, paint.g / max(paint.r, .01)) * smoothstep(1.05, 1.5, paint.g / max(paint.b, .01));
         vec3 bw = abs(normalize(vN)); bw /= bw.x + bw.y + bw.z;
-        vec3 fine = texture2D(uDetail, vW.xz * .21).rgb, wide = texture2D(uDetail, vW.xz * .017).rgb;
+        vec3 mid = texture2D(uDetail, vW.xz * .055).rgb, wide = texture2D(uDetail, vW.xz * .017).rgb, broad = texture2D(uDetail, vW.zx * .0043).rgb;
         vec3 rock = texture2D(uDetail, vW.zy * vec2(.05, .11)).rgb * bw.x + texture2D(uDetail, vW.xz * .06).rgb * bw.y + texture2D(uDetail, vW.xy * vec2(.05, .11)).rgb * bw.z;
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.11, .095, .078), vec3(.27, .24, .20), rock.g * .6 + rock.r * .5), cliff * .8);
-        grain = mix(fine.r, rock.r, cliff);
-        diffuseColor.rgb *= mix(1., .35 + grain * 1.3, .75 * nearK) * mix(1., .5 + fine.g, .55 * nearK) * (.62 + wide.g * .76);`,
+        grain = mix(bumpAt(vW.xz), rock.r, cliff);
+        diffuseColor.rgb *= (.66 + wide.g * .68) * (.8 + mid.g * .4);
+        diffuseColor.rgb *= mix(vec3(1.), mix(vec3(1.05, .99, .9), vec3(.86, 1., .93), smoothstep(.3, .7, broad.g * .6 + wide.b * .4)), grassy * .8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.10, .09, .078), vec3(.29, .265, .235), rock.g * .6 + rock.r * .5), cliff * .85);
+        diffuseColor.rgb *= mix(1., mix(.7 + grain * .55, .3 + grain * 1.7, grassy), nearK * .9);`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        vec2 st = vW.xz * .21; float gx = texture2D(uDetail, st + vec2(.004, 0.)).r - fine.r, gz = texture2D(uDetail, st + vec2(0., .004)).r - fine.r;
-        normal = normalize(normal - (viewMatrix * vec4(gx, 0., gz, 0.)).xyz * 1.5 * nearK);`,
+        if (nearK > .02) {
+          float step = .035, here = bumpAt(vW.xz);
+          vec3 slope = vec3(bumpAt(vW.xz + vec2(step, 0.)) - here, 0., bumpAt(vW.xz + vec2(0., step)) - here);
+          normal = normalize(normal - (viewMatrix * vec4(slope, 0.)).xyz * mix(.45, 1.1, grassy) * nearK * (1. - cliff));
+        }`,
       );
   };
   return m;

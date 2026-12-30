@@ -10,7 +10,7 @@ export const lockingMethods = {
   tryLock(unit) {
     if (unit.lock) {
       unit.lock = null;
-      this.emit('unlock');
+      this.emit('unlock', { to: unit.kind });
       return;
     }
     const { eye, dir } = this.view(unit);
@@ -39,7 +39,7 @@ export const lockingMethods = {
     if (best) {
       unit.lock = best;
       unit.lockLost = 0;
-      this.emit('lock', { e: best });
+      this.emit('lock', { e: best, to: unit.kind });
       return;
     }
     if (forGhost) {
@@ -72,7 +72,7 @@ export const lockingMethods = {
     ) {
       unit.lock = null;
       if (target.hp > 0) {
-        this.emit('unlock');
+        this.emit('unlock', { to: unit.kind });
       }
       return;
     }

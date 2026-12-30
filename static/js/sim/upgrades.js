@@ -221,7 +221,7 @@ export const upgradeMethods = {
         cards.at = (cards.at + move + offer.length) % offer.length;
       }
       cards.open = OPEN_FOR;
-      this.emit('choose', { u: unit });
+      this.emit('choose', { u: unit, to: unit.kind });
     } else if (cards.open && hit.order) {
       hit.order = false; // this press picks a card, so it must not also mark a spot
       this.takeUpgrade(unit, offer[cards.at]);

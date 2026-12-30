@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { buildDrone, buildUnit } from '../models/enemies.js';
 import { buildHeli } from '../models/helicopter.js';
-import { buildEscort, buildGhost, buildHammer } from '../models/tanks.js';
+import { buildGhost } from '../models/ghost.js';
+import { buildEscort, buildHammer } from '../models/tanks.js';
 import { clamp } from '../world/maths.js';
 
 const quat = new THREE.Quaternion();
@@ -12,7 +13,7 @@ const HAWK = { paint: '#56606a', team: '#4f9fd8', crew: '#dfe4e6', glow: '#b8f0f
 
 export const HAMMER = { paint: '#66726a', team: '#4f9fd8', crew: '#dfe4e6', glow: '#b8f0ff' };
 
-const GHOST = { ...HAMMER, paint: '#454c55', team: '#f0a83c' };
+const GHOST = { paint: '#3a4049', team: '#f0a83c', crew: '#565f69', glow: '#ffb650' };
 
 export const vehicleMethods = {
   model(unit) {
@@ -92,12 +93,26 @@ export const vehicleMethods = {
           Math.min(1, dt * 7);
       model.frame.rotation.x = model.sway;
     }
+    if (model.steer) {
+      this.corner(unit, model, dt);
+    }
     if (model.guns && unit.turrets) {
       model.guns.forEach((g, i) => {
         g.turret.rotation.y = unit.turrets[i].gunYaw - unit.yaw;
         g.pivot.rotation.x = -unit.turrets[i].gunPitch;
       });
     }
+  },
+
+  /** The Ghost on its wheels: the front ones steer, and the body leans out of fast turns. */
+  corner(unit, model, dt) {
+    const turning = clamp((unit.yaw - (model.heading ?? unit.yaw)) / Math.max(dt, 0.001), -3, 3);
+    model.heading = unit.yaw;
+    const pace = Math.min(1, Math.abs(unit.speed) / 20);
+    const ease = 1 - Math.exp(-dt * 7);
+    model.turning = (model.turning || 0) + (turning - (model.turning || 0)) * ease;
+    model.steer(clamp(model.turning * 0.3, -0.5, 0.5) * (unit.speed < -0.5 ? -1 : 1));
+    model.frame.rotation.z = model.turning * 0.035 * pace;
   },
 
   /** Helicopter body motion. The rotor disc tips first and the body swings under it, tail sliding outwards, instead of spinning on the spot. */

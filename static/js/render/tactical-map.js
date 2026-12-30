@@ -1,5 +1,5 @@
 // The tactical map picture: shaded relief, water, forest, contour lines, roads and buildings in muted colours.
-import { canvas } from './ground.js';
+import { canvas } from './noise-map.js';
 import { clamp, lerp, smooth } from '../world/maths.js';
 import { FN, HALF } from '../world/world.js';
 

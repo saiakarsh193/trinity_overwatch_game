@@ -1,6 +1,7 @@
 // Day, dusk and night: light, haze and the sky itself.
 import * as THREE from 'three';
-import { detailMap } from './ground.js';
+import { AIR_UNIFORMS } from './atmosphere.js';
+import { detailMap } from './noise-map.js';
 import { uTime } from './plants.js';
 
 const C = new THREE.Color();
@@ -70,17 +71,18 @@ export function skyMesh(t) {
         amount: { value: t.cloud },
         night: { value: 0 },
         uTime,
+        uGlow: AIR_UNIFORMS.uGlow,
         uDetail: { value: detailMap() },
       },
       vertexShader:
         'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 d; uniform vec3 top, low, haze, sunC, sun; uniform float amount, night, uTime; uniform sampler2D uDetail;
+      fragmentShader: `varying vec3 d; uniform vec3 top, low, haze, sunC, sun, uGlow; uniform float amount, night, uTime; uniform sampler2D uDetail;
       void main() { vec3 n = normalize(d); float h = max(n.y, 0.); vec3 c = mix(low, top, pow(h, .55)); float s = max(dot(n, sun), 0.);
         c += sunC * (pow(s, 7.) * .22 + pow(s, 60.) * .35) * (1. - night * .75); c = mix(c, sunC * (night > .5 ? 1.2 : 6.), smoothstep(.99955, .9997, s));
         if (n.y > .01) { vec2 p = n.xz / (n.y + .18); float f = texture2D(uDetail, p * .07 + uTime * .0006).b * .62 + texture2D(uDetail, p * .19 + uTime * .001).g * .38, e = texture2D(uDetail, p * .07 + sun.xz * .02 + uTime * .0006).b;
           float k = smoothstep(1. - amount, 1.2 - amount * .8, f + .06) * smoothstep(.01, .16, n.y); c = mix(c, mix(low * .72, mix(low, sunC, .6) * 1.12, clamp(.55 + (f - e) * 5. + s * .2, 0., 1.)), k * .85);
           if (night > .5) { vec3 q = n * 150., i = floor(q); float r = fract(sin(dot(i, vec3(12.9898, 78.233, 37.719))) * 43758.5453); c += vec3(step(.994, r) * smoothstep(.2, .05, length(fract(q) - .5)) * smoothstep(.02, .2, n.y)) * (1. - k) * .8 * smoothstep(.5, 1., night); } }
-        gl_FragColor = vec4(mix(haze, c, smoothstep(-.01, .1, n.y)), 1.); 
+        gl_FragColor = vec4(mix(haze + uGlow * pow(s, 8.), c, smoothstep(-.01, .13, n.y)), 1.); 
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

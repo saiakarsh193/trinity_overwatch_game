@@ -7,18 +7,23 @@ import { arrangePanes, panes, resize, visibleScreen } from './layout.js';
 import { updateLobby } from './lobby.js';
 import { backToLobby, pauseMatch, resumeMatch, openSharedMap, closeSharedMap, startMatch } from './match.js';
 import { openSettings, settingsScreen } from './options.js';
-import { app, hud, input, options, renderer } from './state.js';
+import { app, hud, input, renderer, viewer } from './state.js';
+import { beginStats, endStats } from './stats.js';
 import { labels } from '../input.js';
 import { flat } from '../sim/geometry.js';
+import { STEP } from '../sim/game.js';
 import { SHARED } from '../ui/full-map.js';
 
-const STEP = 0.018; // longest step the rules take at once, in seconds
+/** Is nobody looking at this page? A host's match still goes on then. */
+const unseen = () => document.hidden && !window.hawkHammer.manual;
 
 /** One frame. Each screen handles its own buttons and may switch to another screen. */
 export function tick(now = performance.now()) {
   const passed = (now - app.lastFrame) / 1000 || 0.016;
   const dt = Math.min(0.05, Math.max(0.001, passed)); // resuming can put lastFrame just ahead of now
   app.lastFrame = now;
+  const began = performance.now();
+  beginStats();
   input.poll();
   const screens = {
     menu: tickMenu,
@@ -32,6 +37,7 @@ export function tick(now = performance.now()) {
   if (!changedScreen) {
     drawScreen(dt);
   }
+  endStats(performance.now() - began, passed * 1000);
 }
 
 /** The slow flight over the map behind the lobby. */
@@ -55,6 +61,10 @@ function tickSettings(dt) {
 }
 
 function tickMatch(dt) {
+  const { online } = app;
+  if (online) {
+    app.seats[0].id = online.followDevice();
+  }
   const missing = app.seats.find((s) => !input.devices.has(s.id));
   if (missing) {
     pauseMatch(`Controller ${+missing.id.slice(3) + 1} disconnected. Reconnect it to carry on`);
@@ -64,21 +74,20 @@ function tickMatch(dt) {
   for (const seat of app.seats) {
     const device = input.devices.get(seat.id);
     if (device.hit.pause) {
-      pauseMatch();
+      askToPause();
       return true;
     }
     handleMapButtons(seat, device, busy, dt);
   }
   const game = app.game;
-  game.noAssist = !options.assist;
   const controls = readControls(busy);
-  const steps = Math.max(1, Math.ceil(dt / STEP));
-  for (let i = 0; i < steps && !game.over; i++) {
-    game.update(dt / steps, controls);
-    Object.values(controls).forEach(clearPresses);
+  if (online && !online.isHost) {
+    online.step(dt, controls[online.role]);
+  } else {
+    playRules(dt, controls);
   }
   game.events.splice(0).forEach(reactTo);
-  if (app.screen === 'play') {
+  if (app.screen === 'play' && !unseen()) {
     app.stage.update(dt);
     hud.update(dt);
     playMotors(game);
@@ -86,6 +95,22 @@ function tickMatch(dt) {
     playWarnings(game, dt);
   }
 }
+
+/** Run the match here: for a shared screen, or as the host of a room. */
+function playRules(dt, controls) {
+  const { game, online } = app;
+  online?.addControls(controls, dt);
+  const steps = Math.max(1, Math.ceil(dt / STEP));
+  for (let i = 0; i < steps && !game.over; i++) {
+    game.update(dt / steps, controls);
+    Object.values(controls).forEach(clearPresses);
+  }
+  online?.publish(game.events);
+}
+
+const askToPause = () => (app.online ? app.online.pause() : pauseMatch());
+
+const askToResume = () => (app.online ? app.online.resume() : resumeMatch());
 
 /** Open, close and move around the full map. A player on their own swaps vehicle with the same button. */
 function handleMapButtons(seat, device, busy, dt) {
@@ -115,17 +140,17 @@ function handleMapButtons(seat, device, busy, dt) {
 /** Engine sound for the helicopter and the busiest tank. A solo player mostly hears their own. */
 function playMotors(game) {
   const heli = game.hawk;
-  const tank = game.tanks.reduce((a, b) =>
-    b.hp > 0 && (a.hp <= 0 || Math.abs(b.speed) > Math.abs(a.speed)) ? b : a,
-  );
+  const own = viewer();
+  const busiest = (a, b) => (b.hp > 0 && (a.hp <= 0 || Math.abs(b.speed) > Math.abs(a.speed)) ? b : a);
+  const tank = game.tanks.find((t) => t.kind === own) || game.tanks.reduce(busiest);
   let rotor = 0;
   if (heli.hp > 0) {
-    const nearness = app.solo === 'hammer' ? 60 / (60 + flat(heli, tank)) : 1;
+    const nearness = own && own !== 'hawk' ? 60 / (60 + flat(heli, tank)) : 1;
     rotor = nearness * (0.7 + Math.hypot(heli.vx, heli.vz) / 150 + Math.abs(heli.turnRate) * 0.09);
   }
   let motor = 0;
   if (tank.hp > 0) {
-    motor = (app.solo === 'hawk' ? 0.15 : 1) * (0.35 + Math.abs(tank.speed) / 20);
+    motor = (own === 'hawk' ? 0.15 : 1) * (0.35 + Math.abs(tank.speed) / 20);
   }
   audio.engines(rotor, motor);
 }
@@ -133,7 +158,7 @@ function playMotors(game) {
 /** Beeps while a launcher is locking on to the helicopter, faster once a missile is in the air. */
 function playWarnings(game, dt) {
   app.nextBeep -= dt;
-  if (app.nextBeep >= 0) {
+  if (app.nextBeep >= 0 || (app.online && app.online.role !== 'hawk')) {
     return;
   }
   const heli = game.hawk;
@@ -149,10 +174,10 @@ function playWarnings(game, dt) {
 }
 
 function tickPause() {
-  const everyoneBack = app.seats.every((s) => input.devices.has(s.id));
+  const everyoneBack = !!app.online || app.seats.every((s) => input.devices.has(s.id));
   for (const [id, device] of input.devices) {
     const { hit } = device;
-    const seat = app.seats.find((s) => s.id === id);
+    const seat = app.online ? app.seats[0] : app.seats.find((s) => s.id === id);
     if (!seat && everyoneBack) {
       continue; // someone who is not playing
     }
@@ -160,7 +185,7 @@ function tickPause() {
       return true;
     }
     if (hit.pause && everyoneBack) {
-      resumeMatch();
+      askToResume();
       return true;
     }
     if (hit.back) {
@@ -168,7 +193,7 @@ function tickPause() {
       return true;
     }
     if (hit.y) {
-      openSettings(app.solo || seat?.role);
+      openSettings(viewer() || seat?.role);
       return true;
     }
     if (hit.x) {
@@ -181,6 +206,9 @@ function tickPause() {
 /** The shared map of a paused match. Every player can move it. */
 function tickSharedMap(dt) {
   hud.clock += dt;
+  if (app.online) {
+    app.seats[0].id = app.mapBy = app.online.followDevice();
+  }
   for (const seat of app.seats) {
     const device = input.devices.get(seat.id);
     const hit = device?.hit || {};
@@ -189,13 +217,16 @@ function tickSharedMap(dt) {
       return true;
     }
     if (device) {
-      hud.mapInput(SHARED, device, dt, app.game, app.solo || seat.role);
+      hud.mapInput(SHARED, device, dt, app.game, viewer() || seat.role);
     }
   }
 }
 
 function tickResults(dt) {
   app.stage.update(dt);
+  if (app.online && !app.online.isHost) {
+    return false; // the host decides what comes next
+  }
   for (const device of input.devices.values()) {
     const { hit } = device;
     if (chooseButton('over', device)) {
@@ -214,7 +245,7 @@ function tickResults(dt) {
 }
 
 function drawScreen(dt) {
-  if (!app.stage) {
+  if (!app.stage || unseen()) {
     return;
   }
   renderer.info.reset();
@@ -226,7 +257,7 @@ function drawScreen(dt) {
   }
   if (app.screen === 'map') {
     const { id, role } = app.seats.find((s) => s.id === app.mapBy) || app.seats[0];
-    hud.drawSharedMap(app.game, app.width, app.height, labels(id), app.solo || role);
+    hud.drawSharedMap(app.game, app.width, app.height, labels(id), viewer() || role);
     return;
   }
   const list = panes();
@@ -257,6 +288,17 @@ function adaptResolution(ms) {
     app.slow = 14;
     resize();
   }
+}
+
+/** Browsers stop drawing hidden pages, and slow down their timers. A host's match goes on for the others, so a worker keeps time. */
+export function keepHosting() {
+  const code = 'setInterval(() => postMessage(0), 33)';
+  const worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+  worker.onmessage = () => {
+    if (document.hidden && app.online?.isHost && app.online.match && !window.hawkHammer.manual) {
+      tick(performance.now());
+    }
+  };
 }
 
 export function frame(now) {

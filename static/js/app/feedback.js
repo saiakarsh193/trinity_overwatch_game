@@ -5,10 +5,24 @@ import { showResults } from './match.js';
 import { app, hud, input } from './state.js';
 import { flat } from '../sim/geometry.js';
 
+/** With a screen of their own, players only hear and feel what concerns their vehicle. */
+function isForSomeoneElse(e) {
+  const role = app.online?.role;
+  if (!role) {
+    return false;
+  }
+  const about = { hurt: e.u, hitmark: e.by, note: null }[e.type];
+  return (e.to && e.to !== 'both' && e.to !== role) || (!!about && about.kind !== role);
+}
+
 export function reactTo(e) {
   app.stage.react(e);
+  if (isForSomeoneElse(e)) {
+    return;
+  }
   const p = e.p || e.u || e.e || e.by;
-  const near = p && 'x' in p ? Math.min(...app.game.units.map((u) => flat(p, u))) : 0;
+  const ears = app.online ? [app.game[app.online.role]] : app.game.units;
+  const near = p && 'x' in p ? Math.min(...ears.map((u) => flat(p, u))) : 0;
   const vol = Math.min(1, 60 / (60 + near));
   const seat = (r) =>
     app.solo ? (app.solo === r ? app.seats[0].id : null) : app.seats.find((s) => s.role === r)?.id;

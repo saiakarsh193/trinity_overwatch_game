@@ -33,7 +33,7 @@ export const missileMethods = {
     if (best && tank.airLock < 1) {
       tank.airLock = Math.min(1, tank.airLock + (dt / AIR.lock) * tank.seeker * (best.track?.fused ? 2 : 1));
       if (tank.airLock >= 1 && tank.airMissiles > 0) {
-        this.emit('lock', { e: best, by: tank });
+        this.emit('lock', { e: best, by: tank, to: tank.kind });
       }
     }
   },

@@ -68,12 +68,13 @@ With one player, View / Share (or Tab) swaps between the vehicles.
 
 ## File guide
 
-`app.py` is the Flask server. The game is in `static/js`, with no build step:
+`app.py` is the FastAPI server and `rooms.py` handles online rooms. The game is in `static/js`, with no build step:
 
 | Folder or file | What is in it |
 |---|---|
 | `main.js`, `input.js`, `audio.js` | Start-up, controllers and keyboard, sound |
-| `app/` | Lobby, options, starting and ending a match, split screen, main loop |
+| `app/` | Lobby, options, starting and ending a match, split screen, main loop. `online.js` and `online-menu.js` run online rooms, `stats.js` the performance line |
+| `net/` | Online play. `host.js` runs the match and `guest.js` follows it; `schema.js` lists what is sent, `predict.js` makes your own vehicle react at once, `timeline.js` smooths everything else |
 | `sim/` | The rules, with no drawing. `game.js` runs a match and `config.js` holds the numbers to tune (difficulty, ranges, enemies, bases) |
 | `sim/sectors.js`, `honeycomb.js`, `flags.js`, `towers.js`, `wires.js` | Hexagon sectors, capturing flags, radio towers and the wire puzzle (`CAPTURE` and `HACK` in `config.js`) |
 | `sim/helicopter.js`, `tank.js`, `ghost.js` | The players' vehicles |
@@ -85,5 +86,5 @@ With one player, View / Share (or Tab) swaps between the vehicles.
 | `sim/supply.js`, `twists.js` | Supply trucks, and what makes each sector special |
 | `world/` | The generated map: hills, river, roads, forests, sight lines, path finding. `bridges.js` keeps vehicles on bridges, `tracks.js` connects every building to the roads, `features.js` places trenches, craters, farms and other scenery |
 | `models/` | Vehicles, buildings, flags, and scenery such as mills and boats (`scenery.js`) |
-| `render/` | The 3D scene: landscape, cameras, light, weather, effects. `tactical-map.js` paints the picture behind the maps |
+| `render/` | The 3D scene: landscape, cameras, light, weather, effects. `atmosphere.js` is the haze, `plants.js` the trees and grass, `water.js` the rivers, `surfaces.js` the wear on vehicles and buildings. `tactical-map.js` paints the picture behind the maps |
 | `ui/` | In-game display, maps, settings screen, help text. `icons.js` draws every icon, `legend.js` the map legend, `messages.js` the messages |

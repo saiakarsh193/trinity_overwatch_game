@@ -38,7 +38,8 @@ export const cargoMethods = {
     }
   },
 
-  moveCrates(dt) {
+  /** Swing whatever hangs under the helicopter along behind it. */
+  carryLoad(dt) {
     const world = this.world;
     const heli = this.hawk;
     const load = heli.hook;
@@ -70,6 +71,12 @@ export const cargoMethods = {
         }
       }
     }
+  },
+
+  moveCrates(dt) {
+    const world = this.world;
+    const load = this.hawk.hook;
+    this.carryLoad(dt);
     for (const tank of this.tanks) {
       if (tank.fall) {
         tank.vy = (tank.vy || 0) - 18 * dt;

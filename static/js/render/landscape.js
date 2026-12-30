@@ -1,12 +1,13 @@
 // Draws the battlefield: ground, water, forests, grass and bridges. Each camera gets its own level of detail.
 import * as THREE from 'three';
 import { mergeMeshes } from '../models/shapes.js';
-import { CH, CN, CS, canvas, flatIndex, groundMaterial, paintGround, tex } from './ground.js';
-import { even, grassGeo, grassMaterial, impostors, plantAtlas, plants, uClear, uTime } from './plants.js';
+import { CH, CN, CS, flatIndex, groundMaterial, paintGround, tex } from './ground.js';
+import { farFoliage, grassGeo, grassMaterial, impostors, nearFoliage, plants, uTime } from './plants.js';
 import { TIMES, skyMesh } from './sky.js';
+import { worn } from './surfaces.js';
+import { waterMaterial } from './water.js';
 import { paintMap } from './tactical-map.js';
 import { clamp, lerp, rng, smooth } from '../world/maths.js';
-import { Noise } from '../world/noise.js';
 import { CELL, HALF, N, RAMP } from '../world/world.js';
 
 const C = new THREE.Color();
@@ -28,42 +29,19 @@ export class Landscape {
     this.trash = [];
     if (!shared) {
       const geos = plants();
-      const near = new THREE.MeshLambertMaterial({
-        map: plantAtlas(),
-        alphaTest: 0.35,
-        side: THREE.DoubleSide,
-      });
-      const [far, rt] = impostors(renderer, geos, near);
-      const farMat = new THREE.MeshLambertMaterial({
-        map: rt.texture,
-        alphaTest: 0.4,
-        side: THREE.DoubleSide,
-      });
-      farMat.onBeforeCompile = even;
-      near.onBeforeCompile = (s) => {
-        even(s);
-        s.uniforms.uTime = uTime;
-        s.uniforms.uClear = uClear;
-        s.fragmentShader = s.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float uClear;')
-          .replace(
-            '#include <map_fragment>',
-            '#include <map_fragment>\nfloat thin = smoothstep(uClear * 1.15, uClear * .8, length(vViewPosition)); if (thin > .03 + .94 * fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .00584))))) discard;',
-          );
-        s.vertexShader = s.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform float uTime;')
-          .replace(
-            '#include <begin_vertex>',
-            '#include <begin_vertex>\ntransformed.x += sin(uTime * 1.3 + instanceMatrix[3].x * .3 + position.y) * .012 * position.y;',
-          );
-      };
+      const near = nearFoliage();
+      const [far, photo] = impostors(renderer, geos, near);
+      const farMat = farFoliage(photo);
       shared = { geos, near, far, farMat };
     }
     this.map = tex(paintGround(world, this.sunDir), { flipY: false });
     this.keep(this.map);
+    const H = new THREE.DataTexture(world.H, N + 1, N + 1, THREE.RedFormat, THREE.FloatType);
+    H.needsUpdate = true;
+    this.keep(H);
     this.buildGround();
     this.buildTrees();
-    this.buildWater();
+    this.buildWater(H);
     this.buildBridges();
     this.buildDistance();
     this.sky = skyMesh(t);
@@ -78,13 +56,11 @@ export class Landscape {
     this.env = pm.fromScene(env, 0.02, 1, 5000);
     pm.dispose();
     this.keep(this.env);
-    const H = new THREE.DataTexture(world.H, N + 1, N + 1, THREE.RedFormat, THREE.FloatType);
-    H.needsUpdate = true;
     this.grass = new THREE.Mesh(grassGeo(), grassMaterial(H, this.map));
     this.grass.frustumCulled = false;
     this.grass.receiveShadow = true;
     this.group.add(this.grass);
-    this.keep(H, this.grass.geometry, this.grass.material);
+    this.keep(this.grass.geometry, this.grass.material);
   }
 
   keep(...a) {
@@ -222,59 +198,35 @@ export class Landscape {
     this.falling = [];
   }
 
-  /** Knock a tree over in a direction. */
-  fell(t, dir) {
-    if (!t.up) {
+  /** Knock a tree over in a direction. down: it fell earlier and already lies there. */
+  fell(t, dir, down = false) {
+    if (t.fallen) {
       return;
     }
+    t.fallen = true;
     t.up = false;
-    this.falling.push({ t, dir, k: 0, v: 0.4 });
+    this.falling.push({ t, dir, k: down ? 1.4 : 0, v: 0.4 });
   }
 
-  buildWater() {
-    const n = new Noise(21);
-    const s = 256;
-    const c = canvas(s, s, (g) => {
-      const d = g.createImageData(s, s);
-      const h = (x, y) => n.fbm((x / s) * 8, (y / s) * 8, 4, 8);
-      for (let y = 0; y < s; y++) {
-        for (let x = 0; x < s; x++) {
-          const a = h(x, y);
-          const k = (y * s + x) * 4;
-          d.data[k] = 128 + (a - h(x + 1, y)) * 900;
-          d.data[k + 1] = 128 + (a - h(x, y + 1)) * 900;
-          d.data[k + 2] = 245;
-          d.data[k + 3] = 255;
-        }
-      }
-      g.putImageData(d, 0, 0);
-    });
-    this.ripple = Object.assign(new THREE.CanvasTexture(c), {
-      wrapS: THREE.RepeatWrapping,
-      wrapT: THREE.RepeatWrapping,
-    });
-    this.ripple.repeat.set(130, 130);
+  /** Trees that fell before this player came in. */
+  layDown(trees) {
+    trees.forEach((t) => this.fell(t, t.a, true));
+  }
+
+  buildWater(H) {
     this.water = new THREE.Mesh(
       new THREE.PlaneGeometry(HALF * 2, HALF * 2).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({
-        color: '#2b4a4c',
-        roughness: 0.09,
-        metalness: 0.25,
-        normalMap: this.ripple,
-        normalScale: new THREE.Vector2(0.45, 0.45),
-        transparent: true,
-        opacity: 0.86,
-        envMapIntensity: 1.5,
-      }),
+      waterMaterial(H),
     );
     this.water.receiveShadow = true;
     this.group.add(this.water);
-    this.keep(this.water.geometry, this.water.material, this.ripple);
+    this.keep(this.water.geometry, this.water.material);
   }
 
   buildBridges() {
     const concrete = new THREE.MeshStandardMaterial({ color: '#94999b', roughness: 0.85 });
     const steel = new THREE.MeshStandardMaterial({ color: '#5b5f5c', roughness: 0.6, metalness: 0.5 });
+    concrete.onBeforeCompile = steel.onBeforeCompile = worn;
     const root = new THREE.Group();
     this.keep(concrete, steel);
     for (const b of this.w.bridges) {
@@ -392,7 +344,6 @@ export class Landscape {
 
   update(dt) {
     uTime.value += dt;
-    this.ripple.offset.set(uTime.value * 0.006, uTime.value * 0.009);
     this.falling = this.falling.filter((f) => {
       f.v += f.k * 3.4 * dt + dt;
       f.k = Math.min(1.42, f.k + f.v * dt);

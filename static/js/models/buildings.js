@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Q, SIDES, box, mergeMeshes } from './shapes.js';
 import { SCENERY_COLORS, buildScenery } from './scenery.js';
+import { worn } from '../render/surfaces.js';
 import { rng } from '../world/maths.js';
 
 export const cyl = (r1, r2, h, n = 14, open = false) => new THREE.CylinderGeometry(r1, r2, h, n, 1, open);
@@ -38,6 +39,12 @@ Object.assign(MAT, SCENERY_COLORS, {
   lamp: new THREE.MeshBasicMaterial({ color: '#fff4dc', toneMapped: false }),
   beacon: new THREE.MeshBasicMaterial({ color: '#ff4b33', toneMapped: false }),
 });
+
+for (const name in MAT) {
+  if (MAT[name].isMeshStandardMaterial && !['glass', 'solar'].includes(name)) {
+    MAT[name].onBeforeCompile = worn;
+  }
+}
 
 /** Fill every village and base, add matching solids, and return merged meshes. */
 export function buildPlaces(world) {
@@ -213,7 +220,7 @@ export function buildPlaces(world) {
     const g = place(site, x, z, yaw);
     add(g, 'concrete', box(5.4, 1.6, 5.4), 0, 0);
     add(g, 'plaster2', cyl(2, 2.2, 1.6, 20), 0, 1.6);
-    add(g, 'white', new THREE.IcosahedronGeometry(2.9, 2), 0, 4.5);
+    add(g, 'white', new THREE.SphereGeometry(2.9, 28, 18), 0, 4.5);
     add(g, 'dark', box(1, 1.9, 0.1), 0, 1.5, 2.2);
     solid(x, z, 2.7, 2.7, 7, yaw);
   };
