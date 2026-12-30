@@ -92,7 +92,7 @@ export const weatherLookMethods = {
     look.hemi = T.hemi * (1 - dark * 0.3) + flicker * 2.4;
     look.environment = T.environment * (1 - dark * 0.35);
     look.far = lerp(T.far, FOGGY, clamp(fog, 0, 1) ** 0.6);
-    look.near = lerp(180, 0, fog);
+    look.near = lerp(260, 0, fog);
     this.sun.color.copy(T.sunC);
     this.hemi.color.copy(T.sky);
     this.hemi.groundColor.copy(T.ground);
@@ -102,7 +102,7 @@ export const weatherLookMethods = {
     scene.fog.color.copy(look.haze);
     scene.fog.near = look.near;
     scene.fog.far = look.far;
-    look.mist = lerp(0.00075, 0.0003, T.night) * (1 + dark * 0.8) + fog * 0.002;
+    look.mist = lerp(0.00042, 0.0003, T.night) * (1 + dark * 0.8) + fog * 0.002;
     look.glow = 0.34 * (1 - Math.max(fog, dark) * 0.95) * (1 - T.night * 0.9);
     this.clearAir();
     uWind.value = 1 + Math.hypot(push.x, push.z) * 0.12 + dark * 0.6;

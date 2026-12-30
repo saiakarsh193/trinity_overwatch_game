@@ -87,5 +87,5 @@ With one player, View / Share (or Tab) swaps between the vehicles.
 | `sim/supply.js`, `twists.js` | Supply trucks, and what makes each sector special |
 | `world/` | The generated map: hills, river, roads, forests, sight lines, path finding. `bridges.js` keeps vehicles on bridges, `tracks.js` connects every building to the roads, `features.js` places trenches, craters, farms and other scenery |
 | `models/` | Vehicles, buildings, flags, and scenery such as mills and boats (`scenery.js`) |
-| `render/` | The 3D scene: landscape, cameras, light, weather, effects. `atmosphere.js` is the haze, `plants.js` the trees and grass, `water.js` the rivers, `surfaces.js` the wear on vehicles and buildings. `tactical-map.js` paints the picture behind the maps |
+| `render/` | The 3D scene: landscape, cameras, light, weather, effects. `atmosphere.js` is the haze, `plants.js` the trees, `grass.js` the grass and crops, `rocks.js` the boulders, `ground.js` and the `ground-*.js` files the ground and roads, `water.js` the rivers, `surfaces.js` the wear on vehicles and buildings. `tactical-map.js` paints the picture behind the maps |
 | `ui/` | In-game display, maps, settings screen, help text. `icons.js` draws every icon, `legend.js` the map legend, `messages.js` the messages |

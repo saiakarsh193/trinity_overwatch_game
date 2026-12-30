@@ -1,4 +1,4 @@
-// Trees, bushes and grass, near and far.
+// Trees and bushes, near and far.
 import * as THREE from 'three';
 import { cutoutFromCanvas, cutoutTexture } from './cutouts.js';
 import { canvas } from './noise-map.js';
@@ -28,12 +28,12 @@ export const HEIGHT_GLSL = `uniform sampler2D uH;
     if (f.x + f.y < 1.) { float a = texelFetch(uH, i, 0).r; return a + (b - a) * f.x + (c - a) * f.y; } float d2 = texelFetch(uH, i + ivec2(1, 1), 0).r; return d2 + (c - d2) * (1. - f.x) + (b - d2) * (1. - f.y); }`;
 
 /** Leaves and grass glow when the sun is behind them. */
-const lightThrough = (s, amount) => {
+export const lightThrough = (s, amount) => {
   s.fragmentShader = s.fragmentShader.replace(
     '#include <lights_fragment_end>',
     `#include <lights_fragment_end>
     #if NUM_DIR_LIGHTS > 0
-    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.02, 1.05, .62) * directLight.color * RECIPROCAL_PI * (.06 + ${amount} * pow(max(dot(-normalize(vViewPosition), directLight.direction), 0.), 3.));
+    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(.96, 1.05, .74) * directLight.color * RECIPROCAL_PI * (.06 + ${amount} * pow(max(dot(-normalize(vViewPosition), directLight.direction), 0.), 3.));
     #endif`,
   );
 };
@@ -151,7 +151,7 @@ export function nearFoliage() {
   const m = leafy(plantAtlas());
   m.onBeforeCompile = (s) => {
     even(s);
-    lightThrough(s, '.6');
+    lightThrough(s, '.42');
     hideEdges(s);
     Object.assign(s.uniforms, { uTime, uClear, uWind });
     s.fragmentShader = s.fragmentShader
@@ -178,7 +178,7 @@ export function farFoliage(map) {
   const m = leafy(map);
   m.onBeforeCompile = (s) => {
     even(s);
-    lightThrough(s, '.5');
+    lightThrough(s, '.35');
   };
   return m;
 }
@@ -211,7 +211,7 @@ function cards(list) {
       uv.push(...T[i]);
       c.set(p[0], Math.max(0.9, (p[1] - cy) * 0.8 + 0.9), p[2]).normalize();
       nor.push(c.x, c.y, c.z);
-      const k = shade ? shade(p, i) : 1;
+      const k = shade ? shade(p, i) * 1.08 : 1;
       col.push(k, k, k);
     }
   }
@@ -311,21 +311,22 @@ export function plants() {
       ]);
     }
   }
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 20; i++) {
     const a = i * 2.4;
+    const out = Math.sqrt(i / 20) * 1.25;
     bush.push([
-      Math.cos(a) * 0.6,
-      0.6 + r() * 0.5,
-      Math.sin(a) * 0.6,
-      1.6,
-      1.4,
+      Math.cos(a) * out,
+      0.35 + (1.3 - out) * 0.75 + r() * 0.35,
+      Math.sin(a) * out,
+      1.5 + r() * 0.5,
+      1.3 + r() * 0.4,
       a + r(),
-      r() - 0.5,
-      0,
+      (r() - 0.5) * 1.1,
+      r() * 6,
       ...L,
-      0.2,
+      -0.4,
       0.5,
-      (p) => 0.55 + Math.min(1, Math.max(0, p[1])) * 0.5,
+      (p) => 0.55 + Math.min(1, Math.max(0, p[1] / 1.6)) * 0.6,
     ]);
   }
   return {
@@ -395,65 +396,4 @@ export function impostors(renderer, geos, mat) {
     return i % 4 === 3 ? Math.round(x) : x ** (1 / 2.2);
   });
   return [out, cutoutTexture(px, width, PHOTO, LEAF_TEST, THREE.SRGBColorSpace)];
-}
-
-export function grassMaterial(H, map) {
-  const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
-  m.onBeforeCompile = (s) => {
-    even(s);
-    Object.assign(s.uniforms, { uH: { value: H }, uMap: { value: map }, uEye: m.userData.eye, uTime, uWind });
-    lightThrough(s, '1.1');
-    s.vertexShader = s.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        ${HEIGHT_GLSL}
-        uniform sampler2D uMap; uniform vec3 uEye; uniform float uTime, uWind; varying vec3 vC; attribute vec2 spot; attribute vec3 vary;`,
-      )
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);')
-      .replace(
-        '#include <begin_vertex>',
-        `const float W = 114.; vec2 p = spot + floor((uEye.xz - spot) / W + .5) * W; float d = distance(p, uEye.xz); vec3 g = texture2D(uMap, (p + ${HALF}.) / ${HALF * 2}.).rgb;
-        float k = smoothstep(44., 27., d) * smoothstep(1.03, 1.14, g.g / max(g.r, .01) + vary.z * .12) * smoothstep(1.02, 1.2, g.g / max(g.b, .01)); float gust = .55 + .45 * sin(uTime * .8 - p.x * .05 - p.y * .03), sway = (sin(uTime * 1.9 + p.x * .35 + p.y * .2) * .12 + .14 * gust) * uWind;
-        float cs = cos(vary.x), sn = sin(vary.x); vec3 q = position * vec3(1., vary.y * k, 1.); q.x += sway * position.y * position.y; vec3 transformed = vec3(q.x * cs + p.x, q.y + hgt(p) - .04, -q.x * sn + p.y); if (k < .05 || transformed.y < .35) transformed.y -= 5.;
-        vC = mix(g, g * vec3(1.25, 1.12, .7), vary.z * vary.z) * (.42 + position.y * 1.55) * (.85 + vary.z * .35);`,
-      );
-    s.vertexShader = s.vertexShader
-      .replace(
-        '#include <project_vertex>',
-        'vec4 mvPosition = viewMatrix * vec4(transformed, 1.); gl_Position = projectionMatrix * mvPosition;',
-      )
-      .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(transformed, 1.);');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vC;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = vC;');
-  };
-  m.userData.eye = { value: new THREE.Vector3() };
-  return m;
-}
-
-export function grassGeo() {
-  const r = rng(8);
-  const g = new THREE.InstancedBufferGeometry();
-  const pos = [];
-  const n = 30000;
-  const spot = new Float32Array(n * 2);
-  const vary = new Float32Array(n * 3);
-  for (const [x, w, h, lean] of [
-    [-0.17, 0.03, 0.42, -0.14],
-    [0.02, 0.034, 0.64, 0.06],
-    [0.19, 0.03, 0.38, 0.18],
-  ]) {
-    pos.push(x - w, 0, 0, x + w, 0, 0, x + lean, h, 0);
-  }
-  for (let i = 0; i < n; i++) {
-    spot.set([r() * 90, r() * 90], i * 2);
-    vary.set([r() * 6.28, 0.45 + r() * 0.75, r()], i * 3);
-  }
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(27), 3));
-  g.setAttribute('spot', new THREE.InstancedBufferAttribute(spot, 2));
-  g.setAttribute('vary', new THREE.InstancedBufferAttribute(vary, 3));
-  g.instanceCount = n;
-  return g;
 }

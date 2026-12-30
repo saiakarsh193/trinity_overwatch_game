@@ -142,7 +142,7 @@ export const cameraMethods = {
         }
       }
       m.visible = !unit?.zoom && !hot;
-      m.material.opacity = clamp((far - 90) / 160, 0, 1) * (goal ? 0.75 : ours ? 0.45 : 0.3);
+      m.material.opacity = clamp((far - 90) / 160, 0, 1) * (goal ? 0.5 : ours ? 0.3 : 0.2);
       m.scale.set(goal ? 1.5 : 1, 1, goal ? 1.5 : 1);
     }
   },

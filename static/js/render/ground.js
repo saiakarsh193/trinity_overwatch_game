@@ -1,7 +1,8 @@
 // Ground textures and the painted battlefield map.
 import * as THREE from 'three';
 import { paintDetails } from './ground-details.js';
-import { canvas, detailMap, turfMap } from './noise-map.js';
+import { WAY_REACH } from './ground-cover.js';
+import { canvas, detailMap } from './noise-map.js';
 import { clamp, lerp, smooth } from '../world/maths.js';
 import { CELL, HALF, N } from '../world/world.js';
 
@@ -56,10 +57,10 @@ export function paintGround(w, sun) {
       const f = w.forestAt(x, z);
       const a = n.at(x / 90, z / 90);
       const b = n.at(x / 23, z / 23);
-      const dry = clamp(0.45 + a * 0.7 + (h - 34) * 0.008, 0, 1);
-      let r = lerp(80, 128, dry);
-      let g = lerp(90, 114, dry);
-      let l = lerp(52, 76, dry);
+      const dry = clamp(0.36 + a * 0.75 + (h - 34) * 0.007, 0, 1);
+      let r = lerp(76, 122, dry);
+      let g = lerp(90, 115, dry);
+      let l = lerp(50, 80, dry);
       r += b * 16;
       g += b * 14;
       l += b * 8;
@@ -120,47 +121,132 @@ export const flatIndex = [1, 2, 4].map((st) => {
   return new THREE.BufferAttribute(new Uint16Array(idx), 1, n && false);
 });
 
-export function groundMaterial(map) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.96, metalness: 0 });
+/** Soft layers of colour noise, and picture lookups that do not visibly repeat. Expects vW and vN, the place and way up. */
+const LAYERS = `
+varying vec3 vW; varying vec3 vN;
+uniform sampler2D uDetail, uGrass, uSoil, uLitter, uRock, uCover, uWays;
+vec3 lean; float nearK, paved, wetK;
+/** The same picture at two sizes and angles. */
+vec4 twice(sampler2D t, vec2 p, float size) {
+  mat2 turn = mat2(.8, -.6, .6, .8);
+  vec4 a = texture2D(t, p * size), b = texture2D(t, turn * p * size * .37);
+  b.yz = (b.yz - .5) * turn + .5;
+  return mix(a, b, .38);
+}
+/** Rock from three sides, so that cliffs are not stretched. Gives tone and height, and adds to the way it leans. */
+vec2 rockAt(vec3 p, vec3 side, float amount, inout vec3 tilt) {
+  vec4 x = texture2D(uRock, p.zy), y = texture2D(uRock, p.xz), z = texture2D(uRock, p.xy);
+  tilt += (vec3(0., x.zy - .5) * side.x + vec3(y.y - .5, 0., y.z - .5) * side.y + vec3(z.yz - .5, 0.) * side.z) * amount;
+  return x.ra * side.x + y.ra * side.y + z.ra * side.z;
+}`;
+
+const COLOUR = `#include <map_fragment>
+  float far = length(vViewPosition); nearK = 1. - smoothstep(30., 190., far);
+  vec2 at = vW.xz; vec3 up = normalize(vN), paint = diffuseColor.rgb;
+  vec3 side = pow(abs(up), vec3(4.)); side /= side.x + side.y + side.z;
+  vec4 cover = texture2D(uCover, vMapUv), way = texture2D(uWays, vMapUv);
+  vec3 mid = texture2D(uDetail, at * .055).rgb, wide = texture2D(uDetail, at * .017).rgb, broad = texture2D(uDetail, at.yx * .0043).rgb;
+
+  vec4 grass = twice(uGrass, at, .24), soil = twice(uSoil, at, .2), litter = texture2D(uLitter, at * .27);
+  vec3 rockLean = vec3(0.);
+  vec2 rock = rockAt(vW * .021, side, 1.5, rockLean) * .45 + rockAt(vW * .12, side, 1.1, rockLean) * .55;
+
+  // how much of each lies here, decided by height at the seams: soil fills the gaps, stones and blades stand out
+  float bare = clamp(1. - cover.r - cover.g, 0., 1.), worn = smoothstep(.55, .8, wide.g * .4 + mid.g * .4 + grass.r * .1 + mid.r * .1) * .85;
+  float cliff = smoothstep(.13, .27, 1. - up.y + (wide.g - .5) * .2 + (rock.y - .5) * .1);
+  vec4 share = vec4(cover.r * (1. - worn * .8), max(bare, cover.r * worn * .9), cover.g, cliff * 1.9);
+  share += vec4(grass.a, soil.a, litter.a, rock.y) * .55 * step(.03, share);
+  share = max(share - (max(max(share.x, share.y), max(share.z, share.w)) - .24), 0.); share /= share.x + share.y + share.z + share.w;
+
+  vec3 meadow = paint * mix(vec3(.42, .5, .34), vec3(1.6, 1.5, 1.12), grass.r) * mix(vec3(1.08, 1., .9), vec3(.84, .98, .84), smoothstep(.35, .65, broad.g * .5 + wide.b * .5));
+  vec3 earth = mix(mix(vec3(.05, .037, .024), vec3(.25, .185, .118), soil.r), paint * (.42 + soil.r * 1.15), bare);
+  vec3 floor2 = mix(mix(vec3(.035, .026, .016), vec3(.27, .19, .108), litter.r), paint * (.4 + grass.r * 1.3), smoothstep(.45, .65, mid.g) * .6);
+  float band = texture2D(uDetail, vec2(vW.y * .045 + wide.g * .12, broad.r * .3)).g;
+  vec3 stone = mix(vec3(.062, .055, .046), vec3(.4, .355, .29), rock.x) * (.72 + band * .56) * mix(vec3(1.08, .98, .86), vec3(.92, .98, 1.04), broad.b);
+  stone = mix(stone, paint * (.5 + grass.r * .8), smoothstep(.74, .93, up.y + (mid.g - .5) * .3) * .7);
+  vec3 c = meadow * share.x + earth * share.y + floor2 * share.z + stone * share.w;
+  float high = grass.a * share.x + soil.a * share.y + litter.a * share.z + rock.y * share.w;
+  c *= mix(1., .62 + high * .72, nearK) * (.74 + wide.g * .52);
+  lean = vec3(grass.y - .5, 0., grass.z - .5) * share.x * 1.1 + vec3(soil.y - .5, 0., soil.z - .5) * share.y * 1.5 + vec3(litter.y - .5, 0., litter.z - .5) * share.z * 1.2 + rockLean * share.w * 1.5;
+
+  // dirt tracks: two ruts, with some green left between them
+  float ragged = (mid.g - .5) * 1.3 + (soil.a - .5) * .5, rutted = way.g * ${WAY_REACH}.;
+  float track = (1. - smoothstep(1.7, 2.5, rutted + ragged)) * mix(.5, 1., smoothstep(.15, .6, rutted + ragged * .4)), rut = smoothstep(.5, .1, abs(rutted - 1. - ragged * .12));
+  vec3 mud = mix(vec3(.08, .058, .037), vec3(.33, .25, .165), soil.r) * (1. - rut * .38);
+  c = mix(c, mud, track); lean = mix(lean, vec3(soil.y - .5, 0., soil.z - .5) * 1.6, track);
+
+  // paved roads: gravel at the sides, patched and cracked asphalt, worn paint
+  float off = way.r * ${WAY_REACH}.; vec4 grit = texture2D(uSoil, at * 1.1);
+  float verge = (1. - smoothstep(4.9, 6.4, off + ragged)) * (.45 + soil.a * .55);
+  c = mix(c, mix(vec3(.13, .112, .088), vec3(.45, .41, .35), soil.r), verge); lean = mix(lean, vec3(soil.y - .5, 0., soil.z - .5) * 1.5, verge);
+  paved = 1. - smoothstep(4.02, 4.2, off + ragged * .42);
+  vec4 broken = texture2D(uRock, at * .075); float crack = smoothstep(.24, .1, broken.a) * smoothstep(.42, .6, mid.g * .4 + wide.r * .1 + broad.g * .5);
+  float tyres = smoothstep(.75, .2, abs(off - 2.)), patchy = smoothstep(.56, .6, wide.b * .6 + mid.b * .4);
+  vec3 tar = vec3(.088, .086, .083) * (.62 + grit.r * .6) * (.8 + wide.g * .5) * mix(1., .72, patchy) * (1. + tyres * .22);
+  float lineAt = way.b * 8. - 4., sharp = fwidth(lineAt) + .012, rubbed = smoothstep(.34, .52, mid.r * .3 + mid.g * .4 + grit.r * .35);
+  float painted = (1. - smoothstep(.07, .07 + sharp, abs(lineAt))) * smoothstep(.55, .62, way.a);
+  tar = mix(tar, vec3(.43, .42, .39), clamp(painted, 0., 1.) * rubbed * .8);
+  tar = mix(tar, vec3(.2, .165, .12) * (.6 + soil.r * .8), clamp(smoothstep(2.7, 4.2, off + ragged * .9) * .75 + smoothstep(.6, .8, mid.g) * .3, 0., 1.));
+  tar *= 1. - crack * .6;
+  c = mix(c, tar, paved); lean = mix(lean, vec3(grit.y - .5, 0., grit.z - .5) * .7 * (1. - smoothstep(12., 45., far)), paved);
+
+  wetK = smoothstep(.95, .1, vW.y + (mid.g - .5)); // damp banks
+  diffuseColor.rgb = c * mix(1., .5, wetK);`;
+
+/** paint: the map seen from above. cover and ways: see ground-cover.js. textures: see ground-textures.js. */
+export function groundMaterial(paint, cover, ways, textures) {
+  const m = new THREE.MeshStandardMaterial({ map: paint, roughness: 0.95, metalness: 0 });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, {
+      uDetail: { value: detailMap() },
+      uGrass: { value: textures.grass },
+      uSoil: { value: textures.soil },
+      uLitter: { value: textures.litter },
+      uRock: { value: textures.rock },
+      uCover: { value: cover },
+      uWays: { value: ways },
+    });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vN = normal;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\n${LAYERS}`)
+      .replace('#include <map_fragment>', COLOUR)
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, .8, paved), .42, wetK);',
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(lean, 0.)).xyz * nearK);',
+      );
+  };
+  return m;
+}
+
+/** Hills past the edge of the map: the same rock and grass, without the detail nobody can see from here. */
+export function hillMaterial(textures) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     s.uniforms.uDetail = { value: detailMap() };
-    s.uniforms.uTurf = { value: turfMap() };
+    s.uniforms.uRock = { value: textures.rock };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vN = normal;');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>
-        varying vec3 vW; varying vec3 vN; uniform sampler2D uDetail, uTurf; float grain, nearK, grassy, cliff;
-        // the same picture at two sizes and angles, so that it does not visibly repeat
-        vec2 turfAt(vec2 p) { return texture2D(uTurf, p * .24).rg * .62 + texture2D(uTurf, mat2(.8, -.6, .6, .8) * p * .083).rg * .38; }
-        float bumpAt(vec2 p) { vec2 t = turfAt(p); return mix(t.g, t.r, grassy); }`,
+        '#include <common>\nvarying vec3 vW; varying vec3 vN; uniform sampler2D uDetail, uRock;',
       )
       .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-        float far = length(vViewPosition); nearK = 1. - smoothstep(18., 150., far);
-        cliff = smoothstep(.80, .68, normalize(vN).y);
-        vec3 paint = diffuseColor.rgb;
-        grassy = smoothstep(1.02, 1.2, paint.g / max(paint.r, .01)) * smoothstep(1.05, 1.5, paint.g / max(paint.b, .01));
-        vec3 bw = abs(normalize(vN)); bw /= bw.x + bw.y + bw.z;
-        vec3 mid = texture2D(uDetail, vW.xz * .055).rgb, wide = texture2D(uDetail, vW.xz * .017).rgb, broad = texture2D(uDetail, vW.zx * .0043).rgb;
-        vec3 rock = texture2D(uDetail, vW.zy * vec2(.05, .11)).rgb * bw.x + texture2D(uDetail, vW.xz * .06).rgb * bw.y + texture2D(uDetail, vW.xy * vec2(.05, .11)).rgb * bw.z;
-        grain = mix(bumpAt(vW.xz), rock.r, cliff);
-        diffuseColor.rgb *= (.66 + wide.g * .68) * (.8 + mid.g * .4);
-        diffuseColor.rgb *= mix(vec3(1.), mix(vec3(1.05, .99, .9), vec3(.86, 1., .93), smoothstep(.3, .7, broad.g * .6 + wide.b * .4)), grassy * .8);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.10, .09, .078), vec3(.29, .265, .235), rock.g * .6 + rock.r * .5), cliff * .85);
-        diffuseColor.rgb *= mix(1., mix(.7 + grain * .55, .3 + grain * 1.7, grassy), nearK * .9);`,
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        if (nearK > .02) {
-          float step = .035, here = bumpAt(vW.xz);
-          vec3 slope = vec3(bumpAt(vW.xz + vec2(step, 0.)) - here, 0., bumpAt(vW.xz + vec2(0., step)) - here);
-          normal = normalize(normal - (viewMatrix * vec4(slope, 0.)).xyz * mix(.45, 1.1, grassy) * nearK * (1. - cliff));
-        }`,
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec3 up = abs(normalize(vN)), side = pow(up, vec3(4.)); side /= side.x + side.y + side.z;
+        vec3 wide = texture2D(uDetail, vW.xz * .011).rgb, broad = texture2D(uDetail, vW.xz * .0027).rgb;
+        float rock = texture2D(uRock, vW.zy * .013).r * side.x + texture2D(uRock, vW.xz * .013).r * side.y + texture2D(uRock, vW.xy * .013).r * side.z;
+        float woods = smoothstep(.48, .56, broad.g * .6 + wide.g * .4);
+        diffuseColor.rgb = mix(diffuseColor.rgb * (.6 + wide.g * .9), vec3(.022, .034, .018) * (.6 + wide.r * .9), woods);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.07, .064, .056), vec3(.42, .385, .33), rock), smoothstep(.12, .3, 1. - up.y + (wide.g - .5) * .3));`,
       );
   };
   return m;

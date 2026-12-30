@@ -1,8 +1,12 @@
 // Draws the battlefield: ground, water, forests, grass and bridges. Each camera gets its own level of detail.
 import * as THREE from 'three';
 import { mergeMeshes } from '../models/shapes.js';
-import { CH, CN, CS, flatIndex, groundMaterial, paintGround, tex } from './ground.js';
-import { farFoliage, grassGeo, grassMaterial, impostors, nearFoliage, plants, uTime } from './plants.js';
+import { CH, CN, CS, flatIndex, groundMaterial, hillMaterial, paintGround, tex } from './ground.js';
+import { coverMap, wayMap } from './ground-cover.js';
+import { groundTextures } from './ground-textures.js';
+import { grassGeo, grassMaterial } from './grass.js';
+import { farFoliage, impostors, nearFoliage, plants, uTime } from './plants.js';
+import { rockMethods } from './rocks.js';
 import { TIMES, skyMesh } from './sky.js';
 import { worn } from './surfaces.js';
 import { waterMaterial } from './water.js';
@@ -35,12 +39,16 @@ export class Landscape {
       shared = { geos, near, far, farMat };
     }
     this.map = tex(paintGround(world, this.sunDir), { flipY: false });
-    this.keep(this.map);
+    this.cover = coverMap(world);
+    this.ways = wayMap(world);
+    this.textures = groundTextures(renderer);
+    this.keep(this.map, this.cover, this.ways);
     const H = new THREE.DataTexture(world.H, N + 1, N + 1, THREE.RedFormat, THREE.FloatType);
     H.needsUpdate = true;
     this.keep(H);
     this.buildGround();
     this.buildTrees();
+    this.buildRocks();
     this.buildWater(H);
     this.buildBridges();
     this.buildDistance();
@@ -56,11 +64,11 @@ export class Landscape {
     this.env = pm.fromScene(env, 0.02, 1, 5000);
     pm.dispose();
     this.keep(this.env);
-    this.grass = new THREE.Mesh(grassGeo(), grassMaterial(H, this.map));
+    this.grass = new THREE.Mesh(grassGeo(), grassMaterial(H, this.map, this.cover));
     this.grass.frustumCulled = false;
     this.grass.receiveShadow = true;
     this.group.add(this.grass);
-    this.keep(this.grass.geometry, this.grass.material);
+    this.keep(this.grass.geometry, this.grass.material, this.grass.material.map);
   }
 
   keep(...a) {
@@ -74,7 +82,7 @@ export class Landscape {
   buildGround() {
     const { H } = this.w;
     const W = CH + 1;
-    const mat = groundMaterial(this.map);
+    const mat = groundMaterial(this.map, this.cover, this.ways, this.textures);
     this.keep(mat);
     this.chunks = [];
     const hh = (i, j) => H[clamp(j, 0, N) * (N + 1) + clamp(i, 0, N)];
@@ -308,10 +316,7 @@ export class Landscape {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const m = new THREE.Mesh(
-      g,
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
-    );
+    const m = new THREE.Mesh(g, hillMaterial(this.textures));
     this.group.add(m);
     this.keep(g, m.material);
   }
@@ -324,11 +329,14 @@ export class Landscape {
     this.grass.material.userData.eye.value.copy(p);
     if (grass) {
       cam.getWorldDirection(V);
-      this.grass.material.userData.eye.value.set(p.x + V.x * 30, 0, p.z + V.z * 30);
+      this.grass.material.userData.eye.value.set(p.x + V.x * 36, 0, p.z + V.z * 36);
     }
     for (const c of this.chunks) {
       const d = c.centre.distanceTo(p) / Math.min(zoom, 3);
       c.mesh.geometry = c.levels[d < 330 ? 0 : d < 700 ? 1 : 2];
+    }
+    for (const { mesh, centre, reach } of this.stones) {
+      mesh.visible = centre.distanceTo(p) / Math.min(zoom, 5) < reach;
     }
     for (const g of this.groves) {
       const d = g.centre.distanceTo(p) / Math.min(zoom, 5);
@@ -367,3 +375,5 @@ export class Landscape {
     }
   }
 }
+
+Object.assign(Landscape.prototype, rockMethods);

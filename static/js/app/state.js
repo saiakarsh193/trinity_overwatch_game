@@ -88,7 +88,7 @@ export const renderer = new THREE.WebGLRenderer({
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = true;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.CustomToneMapping; // the film look in render/atmosphere.js
 renderer.info.autoReset = false;
 
 export const input = new Input();

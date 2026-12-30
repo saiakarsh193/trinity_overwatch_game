@@ -16,7 +16,7 @@ export const beaconMethods = {
     x.fillRect(0, 0, 4, 128);
     const map = new THREE.CanvasTexture(c);
     this.border = this.mapEdge(map);
-    const geo = new THREE.CylinderGeometry(3, 5, 300, 20, 1, true).translate(0, 150, 0);
+    const geo = new THREE.CylinderGeometry(1.6, 2.4, 300, 20, 1, true).translate(0, 150, 0);
     return [
       { home: true, site: g.world.hq },
       ...g.units.map((unit) => ({ unit, site: unit })),
@@ -46,7 +46,7 @@ export const beaconMethods = {
   /** A low band of light along a sector's border, red until the sector is taken. */
   fence(t, map) {
     const sides = t.area.outline.map((a, i, all) => [a, all[(i + 1) % all.length]]).filter(([a]) => !a[2]);
-    t.fence = this.band(sides, t.site, map, '#ff5a3a', 0.55, 4); // none along the edge of the map
+    t.fence = this.band(sides, t.site, map, '#ff5a3a', 0.26, 2.4); // none along the edge of the map
   },
 
   /** The edge of the battlefield: a taller white band that vehicles cannot cross. */
@@ -59,7 +59,7 @@ export const beaconMethods = {
       [-e, e],
     ];
     const sides = corners.map((a, i) => [a, corners[(i + 1) % 4]]);
-    return this.band(sides, { x: 0, z: 0 }, map, '#ffffff', 0.6, 7);
+    return this.band(sides, { x: 0, z: 0 }, map, '#ffffff', 0.35, 5);
   },
 
   /** A band of light along these lines, following the ground. It stands 2 m towards `centre`. */

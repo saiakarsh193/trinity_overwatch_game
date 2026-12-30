@@ -28,6 +28,23 @@ export const AIR_UNIFORMS = {
 
 const { ShaderChunk, ShaderLib } = THREE;
 
+/**
+ * The film look: deeper shadows, warm light against cool shade, a little more colour. It runs as part of the normal
+ * tone mapping, so it costs almost nothing.
+ */
+ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.replace(
+  /vec3 CustomToneMapping\(\s*vec3 color\s*\)\s*\{\s*return color;\s*\}/,
+  `vec3 CustomToneMapping(vec3 color) {
+    vec3 c = ACESFilmicToneMapping(color);
+    float light = dot(c, vec3(.2126, .7152, .0722));
+    c = mix(vec3(light), c, .98);
+    c *= mix(vec3(.97, 1., 1.05), vec3(1.03, 1., .95), smoothstep(.02, .55, light));
+    vec3 s = sqrt(max(c, 0.)); // in display brightness
+    s = mix(s, s * s * (3. - 2. * s), .16);
+    return clamp(s * s, 0., 1.);
+  }`,
+);
+
 ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vAir;\n#endif';
 ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvAir = mvPosition.xyz * mat3(viewMatrix);\n#endif';
 ShaderChunk.fog_pars_fragment = `

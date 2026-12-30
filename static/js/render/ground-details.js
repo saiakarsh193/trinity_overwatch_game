@@ -1,4 +1,4 @@
-// What is painted on top of the bare ground: roads, tracks, fields, yards, trenches and pits.
+// What is painted on top of the bare ground: fields, yards, trenches and pits. Roads are drawn by the ground's shader.
 import { canvas } from './noise-map.js';
 import { rng } from '../world/maths.js';
 import { HALF } from '../world/world.js';
@@ -53,7 +53,7 @@ function field(g, { x, z, w, d, yaw, crop }, strength = 0.88) {
   g.restore();
 }
 
-function villageFields(g, w) {
+function villageFields(g, w, only) {
   const rnd = rng(w.seed + 5);
   for (const v of w.villages) {
     for (let i = 0; i < 7; i++) {
@@ -64,26 +64,14 @@ function villageFields(g, w) {
       const yaw = v.yaw + (rnd() > 0.5 ? 1.57 : 0);
       const size = [28 + rnd() * 18, 18 + rnd() * 14];
       const crop = Object.keys(CROPS)[Math.floor(rnd() * 3)];
-      if (w.slopeAt(x, z) < 0.3 && w.forestAt(x, z) < 0.3 && w.heightAt(x, z) > 2.5) {
+      if (
+        (!only || crop === only) &&
+        w.slopeAt(x, z) < 0.3 &&
+        w.forestAt(x, z) < 0.3 &&
+        w.heightAt(x, z) > 2.5
+      ) {
         field(g, { x, z, w: size[0], d: size[1], yaw, crop }, 0.62);
       }
-    }
-  }
-}
-
-/** Two wheel ruts with grass between them. */
-function tracks(g, w) {
-  for (const [width, style] of [
-    [3.4, 'rgba(116,97,70,.45)'],
-    [2.1, '#7a6448'],
-    [1.7, '#5f4c36'],
-    [0.75, '#80704e'],
-  ]) {
-    g.lineWidth = width;
-    g.strokeStyle = style;
-    for (const line of w.tracks) {
-      follow(g, line);
-      g.stroke();
     }
   }
 }
@@ -108,29 +96,6 @@ function sites(g, w) {
       g.restore();
     }
   }
-}
-
-/** Asphalt with gravel shoulders, white edge lines and a dashed centre line. */
-function roads(g, w) {
-  for (const [width, style, dash] of [
-    [6.4, 'rgba(118,112,98,.55)'],
-    [4.9, '#77746a'],
-    [4.2, '#4c5155'],
-    [3.7, '#b9bcb8'],
-    [3.44, '#4c5155'],
-    [0.16, '#c9cbc4', [1.6, 3]],
-  ]) {
-    g.setLineDash(dash || []);
-    g.lineCap = dash ? 'butt' : 'round';
-    g.lineWidth = width;
-    g.strokeStyle = style;
-    for (const road of w.roads) {
-      follow(g, road);
-      g.stroke();
-    }
-  }
-  g.setLineDash([]);
-  g.lineCap = 'round';
 }
 
 function diggings(g, w) {
@@ -209,7 +174,7 @@ function shade(g, w) {
   }
 }
 
-export function paintDetails(g, w) {
+function ground(g, w) {
   g.lineJoin = g.lineCap = 'round';
   villageFields(g, w);
   for (const farm of w.farms) {
@@ -221,9 +186,33 @@ export function paintDetails(g, w) {
     farm.fields.forEach((f) => field(g, f));
   }
   diggings(g, w);
-  tracks(g, w);
   sites(g, w);
-  roads(g, w);
+}
+
+export function paintDetails(g, w) {
+  ground(g, w);
   craters(g, w);
   shade(g, w);
+}
+
+/** Solid wherever something else than grass or forest covers the ground. crops: only the fields with a standing crop. */
+export function paintCover(g, w, crops) {
+  if (crops) {
+    villageFields(g, w, 'wheat');
+    w.farms.flatMap((farm) => farm.fields.filter((f) => f.crop === 'wheat')).forEach((f) => field(g, f, 1));
+    return;
+  }
+  ground(g, w);
+  craters(g, w);
+  g.strokeStyle = '#000';
+  for (const [lines, width] of [
+    [w.roads, 5.4],
+    [w.tracks, 2.1],
+  ]) {
+    g.lineWidth = width;
+    for (const line of lines) {
+      follow(g, line);
+      g.stroke();
+    }
+  }
 }
