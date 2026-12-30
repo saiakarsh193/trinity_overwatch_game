@@ -34,13 +34,19 @@ const REWARDS = {
     return 'all your guns fire 25% faster for the rest of the operation';
   },
   ammo(game) {
-    for (const unit of game.units) {
-      unit.rackMax += 2;
+    for (const unit of [game.hawk, game.hammer]) {
+      unit.rackMax += 1;
       unit.rack = unit.hp > 0 ? unit.rackMax : unit.rack;
     }
     game.hawk.ammoMax += 300;
     game.hawk.ammo = game.hawk.ammoMax;
-    return 'two more missiles for everyone and 300 more rounds for the helicopter';
+    const both = '1 more missile for the tank and helicopter, 300 more helicopter rounds';
+    if (!game.ghost) {
+      return both;
+    }
+    game.ghost.heatRate *= 0.86; // about 6 seconds of fire instead of 4.5, as it also cools while firing
+    game.ghost.heat = 0;
+    return `${both}, slower overheating for the Ghost`;
   },
   intel(game) {
     for (const find of game.finds) {

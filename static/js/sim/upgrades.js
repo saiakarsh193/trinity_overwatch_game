@@ -97,7 +97,7 @@ export const UPGRADES = {
       name: 'Gun cooling',
       text: 'Machine gun heats up a third slower',
       levels: 1,
-      fit: (tank) => (tank.heatRate = 0.67),
+      fit: (tank) => (tank.heatRate *= 0.67),
     },
     loader: {
       name: 'Missile loader',
