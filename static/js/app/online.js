@@ -343,7 +343,7 @@ class OnlineGame {
   resume() {
     if (!this.isHost) {
       this.room.say({ do: 'resume' });
-    } else if (['pause', 'map', 'settings'].includes(app.screen)) {
+    } else if (['pause', 'map', 'settings', 'leave'].includes(app.screen)) {
       resumeMatch();
       this.room.say({ do: 'resume' });
     }

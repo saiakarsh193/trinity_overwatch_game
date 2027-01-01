@@ -1,8 +1,7 @@
 // Objects that both browsers already have, because they come from the same code and the same battlefield seed.
 // The network sends their number instead of their contents.
+import { DRONE, ESCORT } from '../sim/config.js';
 import * as config from '../sim/config.js';
-import { DRONE } from '../sim/drones.js';
-import { ESCORT } from '../sim/escorts.js';
 import { CALLS } from '../sim/pings.js';
 
 /** Every shared object of this battlefield, in the same order in every browser. */

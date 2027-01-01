@@ -10,13 +10,160 @@ export const STEALTH = {
   heardFor: 10,
 };
 
-/** How far each player weapon reaches, in metres. Shells and bullets stop there. missile: the tank's laser-guided missiles, measured from the tank. */
-export const RANGE = { hawk: 400, mg: 150, cannon: 480, heavyMg: 75, rocket: 450, missile: 450 };
+/** How far each player weapon reaches, in metres. Shells and bullets stop there. heavyMg: the Ghost's machine gun. missile: the tank's laser-guided missiles, measured from the tank. */
+export const RANGE = { hawk: 400, mg: 120, cannon: 480, heavyMg: 85, rocket: 450, missile: 450 };
 
 /** Muzzle speeds in m/s. Slow enough to see rounds arc; the guns elevate and lead by themselves, so the crosshair still marks the hit. */
 export const SPEED = { hawk: 430, mg: 400, cannon: 230, heavyMg: 440, rocket: 190 };
 
 export const CEILING = 450;
+
+/** The helicopter. speed, climb: m/s. */
+/** speed, climb: top speeds in m/s. It gets to `cruise` quickly, and gains only `push` m/s every second above that. */
+export const HELICOPTER = { hp: 600, speed: 66.7, cruise: 50, push: 4, climb: 22 };
+
+/**
+ * The players' guns. every: seconds between rounds. heat: added by each round, the gun stops at 1 and `cool` is lost every
+ * second. jam: seconds it stops for. splash: metres.
+ */
+export const GUNS = {
+  hawk: { dmg: 11, every: 0.1, splash: 1.6, rounds: 700 },
+  mg: { dmg: 9, every: 0.1, heat: 0.055, cool: 0.28, jam: 1.6 },
+  cannon: { dmg: 230, every: 2.7, splash: 5 },
+  heavyMg: { dmg: 4.05, every: 0.067, heat: 0.0283, cool: 0.2, jam: 1.4 },
+};
+
+/** The tank's laser-guided missile. fused: times the damage if both sensors see the target. near: share that others within `splash` metres take. */
+export const GUIDED = { dmg: 1050, fused: 1.5, near: 0.6, splash: 13 };
+
+/** How far players see enemies, in metres, plain and zoomed in. */
+export const SIGHT = { hawk: [720, 1700], tank: [480, 1100] };
+
+/** Smoke of both player tanks. r: metres. life, every: seconds. */
+export const SMOKE = { r: 24, life: 10, every: 20 };
+
+/** Radar pulses. every: seconds. range: metres. targets: how far the Ghost's finds jammers and SAM launchers. */
+export const RADAR = {
+  hammer: { every: 16, range: 950 },
+  ghost: { every: 10, range: 600, targets: 1330 },
+};
+
+/** Health repaired a second. beside: a helicopter hovering low by a tank. Captured bases are slower, see OUTPOST_RATE. */
+export const REPAIR = { tank: 40, hawk: 45, beside: 26 };
+
+/** Laser: seconds on target until it is ready. Twice as fast if both sensors see the target. */
+export const LASER = { time: 1.3 };
+
+/**
+ * Driving, as shares of a tank's top speed. rush: extra after a few seconds without shooting. mud, forest, wade and swim:
+ * what is left in full mud, thick woods, the deepest water, and for the floating Ghost. Climbs up to `small` (metres up
+ * per metre forward) cost little, `steepest` is the limit, and `slowest` is always left.
+ */
+export const DRIVE = {
+  rush: 0.4,
+  road: 1.25,
+  track: 1.12,
+  mud: 0.78,
+  forest: 0.68,
+  wade: 0.45,
+  swim: 0.75,
+  small: 0.35,
+  steepest: 1.5,
+  slowest: 0.32,
+};
+
+/** The escort tank. back: seconds until a lost one is replaced. heal: health a second when out of a fight. */
+export const ESCORT = {
+  cannon: {
+    name: 'Escort',
+    hp: 300,
+    r: 2.7,
+    h: 1.4,
+    back: 120,
+    heal: 5,
+    gun: { land: 1, kind: 'cannon', dmg: 45, every: 6.5, range: 360, v: 300, spread: 0.006, air: 0 },
+  },
+};
+
+/** The drone that flies with the helicopter. speed: m/s. back and heal as for the escort. */
+export const DRONE = {
+  name: 'Drone',
+  air: true,
+  hp: 90,
+  speed: 64,
+  back: 75,
+  heal: 3,
+  gun: {
+    kind: 'mg',
+    dmg: 3,
+    every: 0.13,
+    range: 300,
+    v: 440,
+    spread: 0.014,
+    burst: [6, 1.7],
+    air: 1,
+    land: 1,
+  },
+};
+
+/**
+ * Supply crates at home and at captured bases. every: seconds until a base has a new one. repair: share of full health.
+ * base: a crate does nothing within this many metres of where it came from. loose: most that can lie around elsewhere.
+ */
+export const CRATE = { every: 25, repair: 0.5, base: 70, loose: 3 };
+
+/** Crates on a parachute, anywhere on the map. every, lasts: seconds, `lasts` counts from the landing. height: metres it starts at. fall: m/s. */
+export const DROP = { every: 60, lasts: 60, height: 160, fall: 8 };
+
+/**
+ * How much each upgrade gives. Shares are added (0.2 is 20% more), except `cannon`, `loader` and `cooling`, which are the
+ * share of time or heat that is left. repair, medic: health a second, `repairTo` is where repairs stop. radar, flares, quiet: seconds.
+ */
+export const UPGRADE = {
+  armour: 0.2,
+  engine: 0.12,
+  rotor: 0.1,
+  repair: 9,
+  repairTo: 0.6,
+  smoke: 0.15,
+  cannon: 0.85,
+  loader: 0.75,
+  warhead: 0.2,
+  rounds: 0.15,
+  cooling: 0.67,
+  radar: 10,
+  seeker: 2,
+  quiet: 4,
+  laser: 0.4,
+  flares: 8,
+  medic: 14,
+};
+
+/**
+ * What hidden finds give. armour: with a Ghost in play, instead of an escort. pace: share of time left between shots.
+ * missiles, rounds and heat: the weapons cache, heat being the share left for the Ghost's gun. coffee: how much sooner things are ready.
+ */
+export const REWARD = { armour: 0.15, pace: 0.8, missiles: 1, rounds: 300, heat: 0.922, coffee: 0.3 };
+
+/** Bonus objectives. fast: seconds. fused, missiles: how many enemies. */
+export const BONUS = { fast: 480, fused: 5, missiles: 4 };
+
+/** Side jobs, in seconds: until the first, between them, and how long each stays open. */
+export const SIDE_JOB = { first: 130, every: 170, scouts: 240, convoy: 260 };
+
+/** Seconds a ping stays on screen. */
+export const PING_LASTS = 15;
+
+/** Enemy sight is multiplied by one of these while they are not alarmed, by `awake` once they are, and by `loud` while you shoot. low and high: the helicopter under 14 m and over 60 m. */
+export const NOTICE = {
+  low: 0.55,
+  middle: 0.9,
+  high: 1.15,
+  parked: 0.65,
+  moving: 0.85,
+  awake: 1.15,
+  loud: 1.25,
+};
 
 /** Tank's anti-air missile. Lock and reload in seconds. */
 export const AIR = { range: 900, lock: 1, dmg: 520, reload: 14, max: 4 };
@@ -58,8 +205,8 @@ export const TANKS = {
   },
 };
 
-/** Capturing a base: seconds the tank has to hold the ring. */
-export const CAPTURE = { seconds: 15 };
+/** Capturing a base: seconds the tank has to hold the ring. slip: how fast the flag drops when nobody holds it, compared with raising it. */
+export const CAPTURE = { seconds: 15, slip: 0.6 };
 
 /** Hacking a radio tower: match `wires` within `seconds`, at most `reach` metres away. penalty: share of full health everyone loses on a mistake. */
 export const HACK = { wires: 6, seconds: 12, penalty: 0.5, reach: 14 };
@@ -79,13 +226,29 @@ export const DIFFICULTY = {
   medium: { name: 'Medium', hp: 1.1, dmg: 0.755, aim: 1.2, react: 1.2, rate: 1.9, count: 1, goliath: 0 },
   hard: { name: 'Hard', hp: 1.25, dmg: 1.105, aim: 0.85, react: 0.8, rate: 1.6, count: 1.25, goliath: 2 },
   brutal: { name: 'Brutal', hp: 1.35, dmg: 1.56, aim: 0.6, react: 0.5, rate: 1.35, count: 1.5, goliath: 4 },
+  doomed: {
+    name: 'You ain’t winning',
+    hp: 1.6,
+    dmg: 2,
+    aim: 0.42,
+    react: 0.3,
+    rate: 1.1,
+    count: 2,
+    goliath: 6,
+  },
 };
+
+/** How many more enemies there are with a Ghost in play. */
+export const TRIO = 1.05;
 
 /** Name and number of bases. */
 export const LENGTH = { short: ['Short', 3], standard: ['Standard', 5], long: ['Long', 7] };
 
 /** Seconds one kind of weather takes to turn into the next. */
 export const SHIFT = 14;
+
+/** Seconds of warning before the weather or the time of day changes. */
+export const FORECAST = 20;
 
 /**
  * Weather. sight, thermal: share of normal sight distance, thermal being the heat camera every player has.
@@ -148,6 +311,7 @@ export const WEATHER = {
     dark: 1,
     ceiling: 120, // metres above the ground, higher draws lightning
     bolt: 130, // damage
+    charge: 7, // seconds up there until it hits
     lasts: [70, 110],
     next: ['rain', 'clear', 'clear'],
   },
@@ -199,36 +363,120 @@ export const MINE = { count: 18, reach: 3.6, least: 0.03, most: 0.05 };
 export const ZONE = 58;
 
 /**
- * Attack waves on home base: one for each captured sector, in this order. Squads are scaled by difficulty.
- * start: metres from home by road. pace: top speed in m/s, so a wave stays together.
- * reach: metres from home at which repairs there stop. gap: metres it starts away from the tanks, if it can.
+ * Attack waves on home base: one for each captured sector, in this order. A wave comes in several pushes, each from
+ * another side if the roads allow it. Squads are scaled by difficulty. after: seconds into the wave a push sets off at
+ * the latest; it comes sooner if everything before it is destroyed.
+ * start, later: metres from home by road, for pushes that set off at once and for the ones after them.
+ * pace: top speed in m/s, so a push stays together. reach: metres from home at which repairs there stop.
+ * gap: metres it starts away from the tanks, if it can. apart: metres between the starts of two pushes, if possible.
+ * hunt: gun trucks and armoured cars leave the road to attack a player this close.
+ * tough, fire: health and time between shots, compared to the same vehicle elsewhere.
+ * trio: how much bigger squads are with a Ghost in play.
  * capture: seconds a wave has to stay at home base to take it, which loses the match.
  * farthest: vehicles with a longer way home than this many steps (about 14 m each) stay behind.
  */
-export const WAVE = { start: 900, pace: 8, reach: 75, gap: 300, farthest: 110, capture: 60 };
+export const WAVE = {
+  start: 900,
+  later: 650,
+  pace: 8,
+  reach: 75,
+  gap: 300,
+  apart: 260,
+  hunt: 280,
+  tough: 1.2,
+  fire: 0.8,
+  trio: 1.25,
+  capture: 60,
+  farthest: 110,
+};
 export const WAVES = [
-  { squad: ['tank', 'apc', 'tank', 'technical', 'apc'], gunships: 0 },
-  { squad: ['tank', 'tank', 'apc', 'tank', 'technical', 'apc'], gunships: 0 },
-  { squad: ['tank', 'tank', 'aaa', 'tank', 'apc', 'tank', 'technical'], gunships: 0 },
-  { squad: ['heavy', 'tank', 'tank', 'aaa', 'tank', 'apc', 'tank', 'apc'], gunships: 1 },
-  { squad: ['heavy', 'tank', 'tank', 'aaa', 'tank', 'tank', 'apc', 'tank', 'apc'], gunships: 1 },
-  { squad: ['heavy', 'tank', 'tank', 'aaa', 'heavy', 'tank', 'tank', 'apc', 'tank', 'aaa'], gunships: 2 },
-  {
-    squad: ['heavy', 'tank', 'heavy', 'aaa', 'tank', 'tank', 'tank', 'heavy', 'aaa', 'tank', 'tank'],
-    gunships: 2,
-  },
+  [
+    { after: 0, squad: ['tank', 'apc', 'tank', 'technical', 'apc'], gunships: 0 },
+    { after: 30, squad: ['tank', 'technical', 'tank', 'apc'], gunships: 0 },
+    { after: 65, squad: ['tank', 'tank', 'apc'], gunships: 0 },
+  ],
+  [
+    { after: 0, squad: ['tank', 'tank', 'apc', 'technical'], gunships: 0 },
+    { after: 0, squad: ['tank', 'apc', 'tank', 'technical'], gunships: 0 },
+    { after: 40, squad: ['tank', 'aaa', 'tank', 'apc'], gunships: 1 },
+    { after: 75, squad: ['tank', 'tank', 'apc'], gunships: 0 },
+  ],
+  [
+    { after: 0, squad: ['tank', 'tank', 'aaa', 'tank', 'apc'], gunships: 0 },
+    { after: 0, squad: ['tank', 'apc', 'tank', 'technical'], gunships: 0 },
+    { after: 40, squad: ['heavy', 'tank', 'tank', 'apc'], gunships: 1 },
+    { after: 75, squad: ['tank', 'tank', 'apc'], gunships: 0 },
+  ],
+  [
+    { after: 0, squad: ['heavy', 'tank', 'aaa', 'tank', 'apc'], gunships: 1 },
+    { after: 0, squad: ['tank', 'tank', 'apc', 'technical'], gunships: 0 },
+    { after: 40, squad: ['heavy', 'tank', 'aaa', 'tank', 'apc', 'apc'], gunships: 1 },
+    { after: 80, squad: ['tank', 'tank', 'apc'], gunships: 0 },
+  ],
+  [
+    { after: 0, squad: ['heavy', 'tank', 'aaa', 'tank', 'apc'], gunships: 1 },
+    { after: 0, squad: ['tank', 'tank', 'tank', 'apc', 'technical'], gunships: 0 },
+    { after: 40, squad: ['heavy', 'tank', 'aaa', 'tank'], gunships: 1 },
+    { after: 80, squad: ['tank', 'tank', 'apc', 'apc'], gunships: 0 },
+  ],
+  [
+    { after: 0, squad: ['heavy', 'tank', 'aaa', 'tank', 'tank'], gunships: 1 },
+    { after: 0, squad: ['heavy', 'tank', 'tank', 'apc', 'apc'], gunships: 0 },
+    { after: 40, squad: ['heavy', 'tank', 'aaa', 'tank', 'apc'], gunships: 2 },
+    { after: 80, squad: ['tank', 'tank', 'apc', 'technical'], gunships: 0 },
+  ],
+  [
+    { after: 0, squad: ['heavy', 'tank', 'aaa', 'tank', 'heavy'], gunships: 1 },
+    { after: 0, squad: ['heavy', 'tank', 'tank', 'apc', 'apc'], gunships: 1 },
+    { after: 40, squad: ['heavy', 'tank', 'aaa', 'tank', 'tank'], gunships: 1 },
+    { after: 80, squad: ['heavy', 'tank', 'tank', 'apc', 'apc'], gunships: 1 },
+  ],
 ];
 
-/** Goliath sets out this far outside the home sector, in metres, and must hold home this long, in seconds. */
-export const GOLIATH_START = 230;
+/** Goliath sets out at least `outside` metres from the home sector, with `road` metres to drive if the map has them, and must hold home this long, in seconds. */
+export const GOLIATH_START = { outside: 400, road: 1300 };
 export const HOME_HOLD = 10;
 
 /** Seconds between beating the last wave and Goliath, and the longest it waits for that wave to end. */
 export const GOLIATH_DELAY = 45;
-export const GOLIATH_LATEST = 240;
+export const GOLIATH_LATEST = 330;
+
+/** Goliath's weapons, before difficulty. wards: missiles its point defence stops before it needs `recharge` seconds, plain and below half health. shells: a salvo of `count` from the main gun. */
+export const GOLIATH_ARMS = {
+  cannon: { kind: 'cannon', dmg: 80, every: 5, v: 300, spread: 0.011 },
+  flak: { kind: 'flak', dmg: 8, every: 0.12, v: 500, spread: 0.024, burst: [10, 2.6] },
+  shells: { dmg: 115, every: 11, count: 4, splash: 13 },
+  sam: { dmg: 180, every: 19 },
+  wards: [2, 3],
+  recharge: 9,
+  faster: 1.3, // times its speed below half health
+};
 
 /** Goliath's guards at the start, scaled by difficulty, and the help it calls when its health drops to a share. */
-export const GOLIATH_GUARDS = ['tank', 'tank', 'aaa', 'heavy', 'tank', 'tank', 'apc', 'tank', 'heavy'];
+export const GOLIATH_GUARDS = [
+  'tank',
+  'tank',
+  'aaa',
+  'heavy',
+  'tank',
+  'tank',
+  'apc',
+  'tank',
+  'heavy',
+  'heavy',
+  'aaa',
+  'tank',
+];
+/** Vehicles that drive beside and behind Goliath: metres to its right and behind it. They keep up at `speed` m/s. */
+export const GOLIATH_CONVOY = {
+  speed: 11,
+  units: [
+    { type: 'ward', side: -34, back: 0 },
+    { type: 'ward', side: 34, back: 0 },
+    { type: 'jammer', side: -22, back: 38 },
+    { type: 'jammer', side: 22, back: 38 },
+  ],
+};
 export const GOLIATH_CALLS = [
   { at: 0.75, squad: ['tank', 'tank', 'apc', 'apc'], gunships: 0 },
   { at: 0.5, squad: ['heavy', 'tank', 'tank', 'aaa', 'apc'], gunships: 1 },
@@ -249,7 +497,7 @@ export const FOES = {
       kind: 'mg',
       dmg: 5,
       every: 0.13,
-      range: 150,
+      range: 120,
       v: 420,
       spread: 0.02,
       burst: [8, 1.6],
@@ -269,7 +517,7 @@ export const FOES = {
       kind: 'auto',
       dmg: 13,
       every: 0.24,
-      range: 150,
+      range: 120,
       v: 480,
       spread: 0.014,
       burst: [5, 1.9],
@@ -335,7 +583,7 @@ export const FOES = {
     h: 1.8,
     see: 300,
     plate: 0.6,
-    arty: { range: 850, every: 13, dmg: 120 },
+    arty: { range: 850, near: 130, every: 13, dmg: 120, shells: 2, flight: 3.6, splash: 12 },
   },
   jammer: { name: 'Jammer', hp: 170, speed: 0, r: 3.4, h: 2, see: 200, plate: 1, jam: 300 },
   ward: {
@@ -401,7 +649,7 @@ export const FOES = {
     h: 1.8,
     see: 200,
     plate: 0.7,
-    nest: { every: 28, count: 2 },
+    nest: { every: 28, count: 2, range: 520 },
   },
   decoy: {
     name: 'Decoy',
@@ -416,7 +664,7 @@ export const FOES = {
   },
   goliath: {
     name: 'Goliath',
-    hp: 6100,
+    hp: 18300,
     speed: 3.9,
     r: 10,
     h: 5,
@@ -444,6 +692,16 @@ export const GUARDS = {
   stops: 150,
   cover: 120,
   catch: 45,
+};
+
+/** Enemies between the bases that have to be captured, so the land in between is not empty. */
+export const OUTPOSTS = {
+  garrison: ['tank', 'apc', 'technical', 'technical'], // around the anti-air gun of a base without a flag, times the difficulty's count
+  picket: ['technical', 'apc'], // small posts in open country
+  pickets: 2, // per sector, times the difficulty's count
+  apart: 230, // metres from any other enemy
+  fromHome: 380,
+  baseRing: [30, 120], // how far from a flag the guards of its base stand
 };
 
 export const TASKS = {
@@ -493,6 +751,9 @@ export const TASKS = {
 
 /** Seconds until a destroyed player is back. Everyone holds one spare life at most. */
 export const RESPAWN = 15;
+
+/** Seconds nothing can hurt a player who has just come back. */
+export const SAFE = 5;
 
 /** How fast a captured base repairs and rearms, compared with home base. */
 export const OUTPOST_RATE = 0.36;
@@ -577,3 +838,12 @@ export const FINDS = {
 
 /** Flares the helicopter carries. */
 export const FLARES = 3;
+
+/**
+ * Flares only draw off a missile that is this many seconds from hitting: at most `early`, at least `late`.
+ * every: seconds until a used flare is back. chance: share of well-timed flares that work. Each missile falls for it at most once, so a second flare does not help.
+ */
+export const FLARE = { early: 1.3, late: 0.5, chance: 0.75, every: 13 };
+
+/** SAM missiles. turn: radians a second. memory: seconds they keep coming after losing sight of the helicopter. */
+export const SAM = { turn: 2.1, memory: 0.8 };

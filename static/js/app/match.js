@@ -77,6 +77,29 @@ export function showResults() {
   arrangePanes();
 }
 
+/** Ask before leaving a running match, because it cannot be picked up again. The match stays paused meanwhile. */
+export function askToLeave() {
+  const guest = app.online && !app.online.isHost;
+  app.screen = 'leave';
+  $('leaveTitle').textContent = guest ? 'Leave the room?' : 'End this match?';
+  $('leaveWhy').textContent = guest
+    ? 'The match goes on without you. You can rejoin with the room code.'
+    : app.online
+      ? 'It ends for everyone in the room, and the progress is lost.'
+      : 'You will lose your progress in this match.';
+  $('leaveYes').firstChild.textContent = guest ? 'Leave ' : 'End match ';
+  highlight('leave');
+  audio.play('click');
+  arrangePanes();
+}
+
+export function cancelLeave() {
+  app.screen = 'pause';
+  highlight('pause');
+  audio.play('click');
+  arrangePanes();
+}
+
 /** Leave the match for the lobby. In a room, the host takes everyone along and a guest leaves on their own. */
 export function backToLobby() {
   if (app.online && !app.online.isHost) {
@@ -111,7 +134,7 @@ export function pauseMatch(why = '') {
 }
 
 export function resumeMatch() {
-  if (app.screen !== 'pause' && !(app.online && ['map', 'settings'].includes(app.screen))) {
+  if (app.screen !== 'pause' && !(app.online && ['map', 'settings', 'leave'].includes(app.screen))) {
     return;
   }
   app.screen = 'play';

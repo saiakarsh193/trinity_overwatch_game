@@ -35,6 +35,7 @@ export class Stage {
     this.game = game;
     this.daylight = mixDaylight(newDaylight(), game.day.night);
     const s = (this.scene = new THREE.Scene());
+    s.matrixAutoUpdate = false; // it never moves; otherwise every part of every model is placed again for each view
     const T = this.daylight;
     const world = game.world;
     this.places = buildPlaces(world);
@@ -102,6 +103,7 @@ export class Stage {
       this.cams[k] = Object.assign(new THREE.PerspectiveCamera(60, 1, 0.4, 7000), { shake: 0, z: 0 });
     }
     this.clock = 0;
+    this.frames = 0;
     this.setUpContact();
     this.setUpWeather();
     this.updateWeatherLook(0);

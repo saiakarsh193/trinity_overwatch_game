@@ -34,7 +34,9 @@ export const miniMapMethods = {
     };
     this.mapSectors(game, at);
     this.mapRoutes(game, kind, at, 2);
+    this.window = { x: cx, y: cy, r: r + em * 2 }; // icons outside the circle need no drawing
     this.mapSymbols(game, kind, at, s, em * 0.7);
+    this.window = null;
     this.viewCone(cx, cy, -Math.PI / 2, em * 8);
     for (const sector of [{ site: game.world.hq, home: true }, ...game.tasks]) {
       let [x, y] = at(sector.site.x, sector.site.z);

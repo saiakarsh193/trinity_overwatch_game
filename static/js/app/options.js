@@ -52,6 +52,14 @@ export const settingsScreen = new Settings(
       },
     },
     { name: 'Screen split', ...splitOption },
+    {
+      name: 'Frame rate limit',
+      get: () => options.fps || 'None',
+      step: (d) => {
+        const all = [60, 120, 0];
+        options.fps = all[(all.indexOf(options.fps) + d + all.length) % all.length];
+      },
+    },
     { name: 'Performance line', ...toggleOption('stats') },
   ],
   () => {
@@ -66,6 +74,7 @@ export const settingsScreen = new Settings(
       showLobby();
     }
   },
+  () => options.difficulty,
 );
 
 export function openSettings(role) {

@@ -86,8 +86,9 @@ export const rangeMethods = {
   },
 
   /** Circles of one kind. Shaded kinds merge into one area, so a crowded base stays readable. */
-  rangeCircles(circles, { color, dash, fill, name }, at, s) {
+  rangeCircles(all, { color, dash, fill, name }, at, s) {
     const { ctx } = this;
+    const circles = all.filter((c) => this.inWindow(...at(c.x, c.z), c.r * s));
     if (!circles.length) {
       return;
     }

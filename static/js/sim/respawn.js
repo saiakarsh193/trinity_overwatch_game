@@ -1,5 +1,5 @@
 // Spare lives: a destroyed player picks a friendly base and is back there after a short wait.
-import { AIR, FLARES, RESPAWN } from './config.js';
+import { AIR, FLARES, RESPAWN, SAFE } from './config.js';
 import { approach, flat } from './geometry.js';
 
 export const respawnMethods = {
@@ -102,7 +102,7 @@ export const respawnMethods = {
       vy: 0,
       vz: 0,
       speed: 0,
-      safe: 5,
+      safe: SAFE,
       last: 99,
       landed: false,
       lock: null,

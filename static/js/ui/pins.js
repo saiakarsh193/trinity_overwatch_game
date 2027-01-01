@@ -1,7 +1,10 @@
 // HUD: what each marker over the battlefield points at. `pane` holds the match, player, camera and size being drawn.
 import { DIM, FOE, INK, LASER, PAL, WARN } from './colors.js';
 import { RANGE } from '../sim/config.js';
-import { flat } from '../sim/geometry.js';
+import { flaresWork, flat } from '../sim/geometry.js';
+
+/** Supply drops are marked in the view from this close, in metres. */
+const DROP_PIN = 800;
 
 const metres = (unit, p) => `${Math.round(flat(p, unit) / 10) * 10} m`;
 
@@ -95,10 +98,29 @@ export const pinMethods = {
         this.taskIcon(job.kind === 'convoy' ? 'truck' : 'person', x, y, em, WARN),
       );
     }
+    for (const crate of game.crates) {
+      if (crate.drop && flat(crate, unit) < DROP_PIN && this.inView(pane, crate)) {
+        const time = crate.chute ? '' : `, ${Math.ceil(crate.life)} s`;
+        this.pinAt(
+          pane,
+          crate,
+          crate.chute ? 21 : 5,
+          WARN,
+          `Supply drop ${metres(unit, crate)}${time}`,
+          (x, y) => this.taskIcon('parachute', x, y, em, WARN),
+        );
+      }
+    }
     const { wave } = game;
     if (wave) {
       const name = wave.atHome ? 'Clear home base' : 'Attack wave';
       this.pinAt(pane, wave, 8, FOE, `${name} ${metres(unit, wave)}`, (x, y) =>
+        this.taskIcon('chevrons', x, y, em, FOE),
+      );
+    }
+    const { remnant } = game;
+    if (remnant) {
+      this.pinAt(pane, remnant, 8, FOE, `Goliath's convoy ${metres(unit, remnant)}`, (x, y) =>
         this.taskIcon('chevrons', x, y, em, FOE),
       );
     }
@@ -191,10 +213,11 @@ export const pinMethods = {
     );
   },
 
-  /** Rings on our missiles, and a warning box on any missile chasing this player. */
+  /** Rings on our missiles, and a box on every enemy missile, as on enemies. The one chasing this player also shows
+   * its distance, and where it is when out of view. */
   missilePins(pane) {
     const { game, unit, cam, width, height, solo } = pane;
-    const { ctx, em } = this;
+    const { em } = this;
     if (unit.tank || solo) {
       for (const missile of game.missiles) {
         const { x, y, on } = this.project(cam, missile, width, height);
@@ -203,11 +226,18 @@ export const pinMethods = {
         }
       }
     }
-    for (const missile of game.missiles) {
-      if (missile.foe && missile.target === unit) {
-        this.pinAt(pane, missile, 0, FOE, `Missile ${metres(unit, missile)}`, (x, y) => {
-          ctx.strokeRect(x - em * 1.2, y - em * 1.2, em * 2.4, em * 2.4);
-        });
+    for (const missile of game.missiles.filter((m) => m.foe)) {
+      if (missile.target === unit) {
+        const color = flaresWork(missile, unit) ? PAL : FOE;
+        const size = em * (1.7 + 0.25 * Math.sin(this.clock * 16));
+        this.pinAt(pane, missile, 0, color, `Missile ${metres(unit, missile)}`, (x, y) =>
+          this.cornerBox(x, y, size, color, 2.2),
+        );
+      } else {
+        const { x, y, on } = this.project(cam, missile, width, height);
+        if (on) {
+          this.cornerBox(x, y, em * 1.2, FOE);
+        }
       }
     }
   },

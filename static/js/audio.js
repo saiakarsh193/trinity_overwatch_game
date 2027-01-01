@@ -218,6 +218,7 @@ const SOUNDS = {
     hiss(320, 2.6, 0.3, 'lowpass', wait + 0.35);
   },
   missileWarn: () => pip(1900, 0.07, 0.08),
+  flareNow: () => pip(2600, 0.06, 0.11),
   lockWarn: () => pip(980, 0.1, 0.05),
   incoming: () => tone(1700, 380, 1.5, 0.07, 'sine'),
   alert: () => {

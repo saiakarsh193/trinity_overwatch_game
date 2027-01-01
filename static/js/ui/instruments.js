@@ -241,6 +241,9 @@ export const instrumentMethods = {
     if (game.siege) {
       return 'Kill Goliath now, or home is lost';
     }
+    if (game.remnant) {
+      return `Finish Goliath's convoy: ${game.remnant.left} left`;
+    }
     if (game.boss) {
       return `Stop Goliath: ${Math.round(flat(game.boss, game.world.hq) / 10) * 10} m from home`;
     }

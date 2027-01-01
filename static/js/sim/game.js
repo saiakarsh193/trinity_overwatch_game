@@ -5,7 +5,20 @@ import { attackMethods } from './attacks.js';
 import { baseMethods } from './bases.js';
 import { bonusMethods } from './bonus.js';
 import { cargoMethods } from './cargo.js';
-import { AIR, DIFFICULTY, FLARES, LENGTH, SUPPLY, TANKS, TASKS, SMALL_MISSILE } from './config.js';
+import {
+  AIR,
+  DIFFICULTY,
+  FLARES,
+  GUNS,
+  HELICOPTER,
+  LENGTH,
+  SIDE_JOB,
+  SMALL_MISSILE,
+  SUPPLY,
+  TANKS,
+  TASKS,
+  TRIO,
+} from './config.js';
 import { damageMethods } from './damage.js';
 import { daylightMethods } from './daylight.js';
 import { enemyMethods } from './enemies.js';
@@ -49,12 +62,15 @@ export class Game {
     this.shots = [];
     this.missiles = [];
     this.crates = [];
+    this.dropTimer = 0; // seconds since the last supply drop
+    this.crateTimers = {}; // seconds since each base ran out of crates
     this.marks = [];
     this.pings = [];
     this.smokes = [];
     this.strikes = [];
     this.id = 1;
     this.over = null;
+    this.remnant = null; // what is left of the convoy once Goliath is destroyed
     this.team = [];
     this.relief = [];
     this.trail = [];
@@ -96,7 +112,7 @@ export class Game {
     if (opts.tanks === 2) {
       this.difficulty = {
         ...this.difficulty,
-        count: this.difficulty.count * 1.05,
+        count: this.difficulty.count * TRIO,
       };
     }
     this.startWeather(opts.weather);
@@ -132,14 +148,8 @@ export class Game {
     this.addTwists();
     this.addBonuses();
     this.placeFinds();
-    this.crates.push({
-      x: pad.x + 13,
-      y: world.heightAt(pad.x + 13, pad.z),
-      z: pad.z,
-      vy: 0,
-      id: this.id++,
-      at: 'hq',
-    });
+    this.addOutposts();
+    this.addCrate('home', { x: pad.x + 13, z: pad.z });
     for (let i = 0; i < Math.round((2 + this.tasks.length) * this.difficulty.count); i++) {
       const s = world.villages[i % world.villages.length];
       const b = pick(this.tasks).site;
@@ -152,7 +162,7 @@ export class Game {
     this.wave = null;
     this.wires = null;
     this.sideJob = null;
-    this.sideJobTimer = 130;
+    this.sideJobTimer = SIDE_JOB.first;
     this.job = 0;
   }
 
@@ -233,12 +243,12 @@ export class Game {
       tilt: -0.1,
       roll: 0,
       nose: 0,
-      hp: 600,
-      max: 600,
+      hp: HELICOPTER.hp,
+      max: HELICOPTER.hp,
       r: 3.2,
       h: 0,
-      ammo: 700,
-      ammoMax: 700,
+      ammo: GUNS.hawk.rounds,
+      ammoMax: GUNS.hawk.rounds,
       mgCooldown: 0,
       flares: FLARES,
       flareTimer: 0,

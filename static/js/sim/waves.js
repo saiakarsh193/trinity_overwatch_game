@@ -8,18 +8,31 @@ export const waveMethods = {
     const captured = this.tasks.filter((t) => t.done).length;
     const last = captured === this.tasks.length;
     const plan = WAVES[Math.min(captured, WAVES.length) - 1];
-    const size = Math.max(2, Math.round(plan.squad.length * this.difficulty.count));
-    const group = { alert: 0, convoy: this.world.hq, pace: WAVE.pace, wave: true };
-    const types = Array.from({ length: size }, (_, i) => plan.squad[i % plan.squad.length]);
-    const list = this.spawnColumn(types, plan.gunships, group);
-    for (const enemy of list) {
-      this.reportContact(enemy, 'radar', 30);
+    this.wave ||= {
+      list: [],
+      pushes: [],
+      left: 0,
+      metres: WAVE.start,
+      atHome: false,
+      held: 0,
+      x: 0,
+      y: 0,
+      z: 0,
+    };
+    const share = this.difficulty.count * (this.ghost ? WAVE.trio : 1);
+    const starts = []; // of this wave's pushes, to keep them on different sides
+    for (const { after, squad, gunships } of plan) {
+      const size = Math.max(2, Math.round(squad.length * share));
+      const types = Array.from({ length: size }, (_, i) => squad[i % squad.length]);
+      this.wave.pushes.push({
+        at: this.time + after,
+        metres: after ? WAVE.later : WAVE.start,
+        types,
+        gunships,
+        starts,
+      });
     }
-    if (this.wave) {
-      this.wave.list.push(...list); // the previous wave is still around
-    } else {
-      this.wave = { list, left: list.length, metres: WAVE.start, atHome: false, held: 0, x: 0, y: 0, z: 0 };
-    }
+    this.sendPushes();
     this.trackWave();
     if (last) {
       this.goliathLimit = GOLIATH_LATEST;
@@ -32,10 +45,33 @@ export const waveMethods = {
     );
   },
 
+  /** Send off every push that is due. With nobody left to fight, the next one does not wait. */
+  sendPushes() {
+    const { wave } = this;
+    const quiet = !wave.list.some((e) => e.hp > 0);
+    const next = Math.min(...wave.pushes.map((push) => push.at));
+    const due = wave.pushes.filter((push) => push.at <= Math.max(this.time, quiet ? next : 0));
+    if (!due.length) {
+      return false;
+    }
+    wave.pushes = wave.pushes.filter((push) => !due.includes(push));
+    for (const push of due) {
+      const group = { alert: 0, convoy: this.world.hq, pace: WAVE.pace, wave: true };
+      const list = this.spawnColumn(push, group);
+      for (const enemy of list) {
+        enemy.hp = enemy.max *= WAVE.tough;
+        this.reportContact(enemy, 'radar', 30);
+      }
+      wave.list.push(...list);
+    }
+    return true;
+  },
+
   /** Fresh troops in a column on a road to home, with any gunships above them. */
-  spawnColumn(types, gunships, group) {
+  spawnColumn({ types, gunships, metres, starts }, group) {
     const { hq } = this.world;
-    const { way, at } = this.waveStart();
+    const { way, at } = this.waveStart(metres, starts);
+    starts.push(way[at]);
     const column = types.map((type, i) => {
       const p = way[Math.max(0, at - i)];
       const enemy = this.spawn(type, p.x, p.z, group);
@@ -48,23 +84,29 @@ export const waveMethods = {
     return column;
   },
 
-  /** A way home (home first) and where on it the wave starts: from a sector still in enemy hands, away from the tanks. */
-  waveStart() {
+  /**
+   * A way home (home first) and where on it a push starts, this far from home by road: away from the tanks and from the
+   * starts already used, and from a sector still in enemy hands if there is a choice.
+   */
+  waveStart(start, used) {
     const { world } = this;
     const open = this.tasks.filter((t) => !t.done).map((t) => t.site);
-    const starts = (open.length ? open : world.bases)
+    const starts = world.bases
       .map((base) => {
         const way = world.path(world.spot(base.x, base.z, 0, 30), world.hq).reverse();
         let at = 0;
-        for (let metres = 0; at < way.length - 1 && metres < WAVE.start; at++) {
+        for (let metres = 0; at < way.length - 1 && metres < start; at++) {
           metres += flat(way[at], way[at + 1]);
         }
-        return { way, at };
+        return { way, at, open: open.includes(base) };
       })
       .filter(({ way }) => way.length);
     const gap = ({ way, at }) =>
       Math.min(WAVE.gap, ...this.tanks.map((tank) => (tank.hp > 0 ? flat(tank, way[at]) : 1e4)));
-    const [best] = starts.sort((a, b) => gap(b) - gap(a) || b.at - a.at);
+    const apart = ({ way, at }) => Math.min(WAVE.apart, ...used.map((p) => flat(p, way[at])));
+    const [best] = starts.sort(
+      (a, b) => gap(b) + apart(b) - gap(a) - apart(a) || b.open - a.open || b.at - a.at,
+    );
     return best || { way: [world.spot(world.hq.x, world.hq.z, 700, 900)], at: 0 };
   },
 
@@ -87,7 +129,7 @@ export const waveMethods = {
       const { was } = enemy;
       enemy.was = { x: enemy.x, z: enemy.z };
       const next = enemy.path[Math.min(2, enemy.path.length - 1)];
-      const wedged = enemy.hp > 0 && next && was && flat(was, enemy) < 5;
+      const wedged = enemy.hp > 0 && !enemy.target && next && was && flat(was, enemy) < 5;
       if (wedged && this.units.every((u) => u.hp <= 0 || flat(u, next) > 150)) {
         Object.assign(enemy, { x: next.x, z: next.z, y: this.world.groundAt(next.x, next.z) });
       }
@@ -101,7 +143,7 @@ export const waveMethods = {
     const left = wave.list.filter((e) => e.hp > 0).sort((a, b) => flat(a, hq) - flat(b, hq));
     const ground = left.filter((e) => !e.spec.air);
     const front = ground[0] || left[0];
-    wave.left = left.length;
+    wave.left = left.length + wave.pushes.reduce((sum, push) => sum + push.types.length + push.gunships, 0);
     wave.atHome = ground.length > 0 && flat(front, hq) < WAVE.reach;
     if (front) {
       wave.metres = flat(front, hq);
@@ -116,6 +158,10 @@ export const waveMethods = {
       return;
     }
     this.keepWaveMoving();
+    if (wave.pushes.length && this.sendPushes()) {
+      this.emit('counter');
+      this.note('More of the wave is coming, from another side', 'both', 'alert');
+    }
     this.trackWave();
     if (!wave.left) {
       this.wave = null;
@@ -150,7 +196,7 @@ export const waveMethods = {
       this.goliathLimit -= dt;
       if (!this.wave || this.goliathLimit <= 0) {
         this.bossTimer = GOLIATH_DELAY;
-        this.note(`Goliath arrives in ${GOLIATH_DELAY} s. Stay near home`, 'both', 'alert');
+        this.note(`Goliath sets out in ${GOLIATH_DELAY} s. Repair and rearm`, 'both', 'alert');
       }
     } else if ((this.bossTimer -= dt) <= 0) {
       this.bringGoliath();

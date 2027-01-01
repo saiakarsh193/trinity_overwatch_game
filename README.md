@@ -33,11 +33,11 @@ The map is split into 3, 5 or 7 enemy sectors. For each one:
 3. **Capture the flag.** Clear the sector, then hold the ring for 15 seconds with everyone in the sector.
 4. **Defend home.** Every capture sends an attack wave to your base. If it stays there for 60 seconds, you lose.
 
-After the last sector comes **Goliath**, a giant tank heading for your home base. Destroy it to win.
+After the last sector comes **Goliath**, a giant tank heading for your home base with guards, missile defences and jammers around it. Destroy all of them to win.
 
 ![Goliath, a giant tank](docs/images/goliath.jpg)
 
-You also pick upgrades after every capture, and find hidden rewards around the map. Maps are generated from a seed, every sector has its own biome (snow, highlands, pine woods, marsh, autumn hills, badlands), and weather and time of day change as you play.
+You also pick upgrades after every capture, find hidden rewards around the map, and can collect supply crates that parachute in every minute. Maps are generated from a seed, every sector has its own biome (snow, highlands, pine woods, marsh, autumn hills, badlands), and weather and time of day change as you play.
 
 ![Three sectors: autumn hills, snowy mountains and dry badlands](docs/images/biomes.jpg)
 
@@ -118,7 +118,7 @@ There are no accounts, so anyone with the address can open the game and create r
 
 - **Controller not found:** click the page once, then press any button on the controller.
 - **Port 5050 is taken:** choose another with `$env:PORT = 8000` before starting the game.
-- **Low frame rate:** turn on hardware acceleration in the browser settings, and close other heavy tabs. The line at the top right shows frame rate and load; turn it off in Settings.
+- **Low frame rate:** turn on hardware acceleration in the browser settings, and close other heavy tabs. The line at the top right shows frame rate and load; turn it off in Settings. Frames are limited to 60 a second to keep the computer cool; Settings has 120 and no limit too.
 - **"Different version" when joining a room:** reload the page. Everyone needs the same version of the game.
 
 ## Controls

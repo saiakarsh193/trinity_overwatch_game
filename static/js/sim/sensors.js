@@ -1,4 +1,5 @@
 // Sensor fusion: the laser, jamming, smoke and what each vehicle knows about each enemy.
+import { LASER, SIGHT } from './config.js';
 import { V3, dist, flat, len, sub } from './geometry.js';
 import { clamp } from '../world/maths.js';
 
@@ -57,7 +58,7 @@ export const sensorMethods = {
       heli.on = target;
       heli.laser = Math.min(heli.laser, 0.35);
     }
-    heli.laser = Math.min(1, heli.laser + (dt / 1.3) * rate * heli.laserRate);
+    heli.laser = Math.min(1, heli.laser + (dt / LASER.time) * rate * heli.laserRate);
     this.laser = { p: point, unit: target, ready: heli.laser >= 1, fused };
     if (target) {
       target.lased = (target.lased || 0) + dt;
@@ -118,7 +119,8 @@ export const sensorMethods = {
       track.tank += dt;
       track.radar += dt;
       track.age += dt;
-      if (track.age > 0.6 && enemy.spec.speed) {
+      const moves = enemy.spec.speed || enemy.drive;
+      if (track.age > 0.6 && moves) {
         track.err = Math.min(160, track.err + dt * 7);
       }
       const was = track.fused;
@@ -132,7 +134,7 @@ export const sensorMethods = {
         track.y = enemy.y;
         track.z = enemy.z;
       }
-      if (track.age > 26 && enemy.spec.speed) {
+      if (track.age > 26 && moves) {
         enemy.track = null;
       }
     }
@@ -156,14 +158,14 @@ export const sensorMethods = {
     for (const enemy of this.alive) {
       if (
         heli.hp > 0 &&
-        see(heli, enemy, heli.zoom ? 1700 : 720, heli.zoom ? 0.985 : 0.72, heli.thermal ? 115 : 48)
+        see(heli, enemy, SIGHT.hawk[heli.zoom ? 1 : 0], heli.zoom ? 0.985 : 0.72, heli.thermal ? 115 : 48)
       ) {
         this.reportContact(enemy, 'eye', 0);
       }
       for (const tank of this.tanks) {
         if (
           tank.hp > 0 &&
-          see(tank, enemy, tank.zoom ? 1100 : 480, tank.zoom ? 0.975 : 0.74, tank.thermal ? 115 : 46)
+          see(tank, enemy, SIGHT.tank[tank.zoom ? 1 : 0], tank.zoom ? 0.975 : 0.74, tank.thermal ? 115 : 46)
         ) {
           this.reportContact(enemy, 'tank', 0);
         }

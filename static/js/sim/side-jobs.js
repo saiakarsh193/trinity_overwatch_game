@@ -1,4 +1,5 @@
 // Side jobs: stranded scouts and enemy convoys.
+import { SIDE_JOB } from './config.js';
 import { flat } from './geometry.js';
 
 export const sideJobMethods = {
@@ -84,7 +85,7 @@ export const sideJobMethods = {
     if (this.flagFight()) {
       return;
     }
-    this.sideJobTimer = 170;
+    this.sideJobTimer = SIDE_JOB.every;
     if (this.job++ % 2 === 0) {
       const s = [...world.villages].sort((a, b) => flat(b, world.hq) - flat(a, world.hq))[
         Math.floor(Math.random() * 2)
@@ -96,7 +97,7 @@ export const sideJobMethods = {
         x: p.x,
         y: world.heightAt(p.x, p.z),
         z: p.z,
-        t: 240,
+        t: SIDE_JOB.scouts,
         k: 0,
         aboard: false,
       };
@@ -112,7 +113,7 @@ export const sideJobMethods = {
         this.reportContact(enemy, 'radar', 30);
         return enemy;
       });
-      this.sideJob = { kind: 'convoy', name: 'Enemy convoy', list, to: b, t: 260 };
+      this.sideJob = { kind: 'convoy', name: 'Enemy convoy', list, to: b, t: SIDE_JOB.convoy };
       this.note('Optional: stop the enemy convoy');
     }
   },

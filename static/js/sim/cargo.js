@@ -1,6 +1,6 @@
 // The helicopter hook, airlifted tanks and supply crates.
-import { AIR } from './config.js';
-import { approach, flat, turnTo } from './geometry.js';
+import { AIR, CRATE, DROP } from './config.js';
+import { approach, flat, pick, turnTo } from './geometry.js';
 
 export const cargoMethods = {
   toggleHook(heli) {
@@ -21,7 +21,7 @@ export const cargoMethods = {
       return;
     }
     const found = [...this.crates, ...this.tanks.filter((t) => t.hp > 0)]
-      .filter((k) => flat(k, heli) < 14 && heli.y - k.y < 34)
+      .filter((k) => flat(k, heli) < 14 && heli.y - k.y < 34 && (!k.chute || heli.y > k.y))
       .sort((a, b) => flat(a, heli) - flat(b, heli))[0];
     if (!found) {
       this.note('Hover low over a crate or the tank to hook it', 'hawk');
@@ -29,6 +29,9 @@ export const cargoMethods = {
     }
     heli.hook = found;
     found.fall = false;
+    if (found.drop) {
+      Object.assign(found, { drop: false, chute: false, life: undefined }); // it stays for good once it is picked up
+    }
     this.emit('hook', { u: heli, c: found });
     if (found.tank) {
       found.speed = 0;
@@ -99,8 +102,13 @@ export const cargoMethods = {
       }
       const ground = Math.max(0, world.groundAt(crate.x, crate.z));
       if (crate.y > ground) {
-        crate.vy = Math.max(-14, crate.vy - 14 * dt);
+        crate.vy = Math.max(crate.chute ? -DROP.fall : -14, crate.vy - 14 * dt);
         crate.y = Math.max(ground, crate.y + crate.vy * dt);
+      } else if (crate.chute) {
+        crate.chute = false;
+        crate.life = DROP.lasts;
+      } else if (crate.drop && (crate.life -= dt) <= 0) {
+        crate.used = true; // nobody came for it
       }
       for (const tank of this.tanks) {
         if (
@@ -108,7 +116,7 @@ export const cargoMethods = {
           tank.hp > 0 &&
           crate.y <= ground + 1 &&
           flat(crate, tank) < 15 &&
-          !(crate.at === 'hq' && flat(crate, world.hq) < 70)
+          !(crate.from && flat(crate, crate.from) < CRATE.base)
         ) {
           crate.used = true;
           tank.rack = tank.rackMax;
@@ -118,7 +126,7 @@ export const cargoMethods = {
               escort.hp = escort.max;
             }
           }
-          tank.hp = Math.min(tank.max, tank.hp + tank.max * 0.5);
+          tank.hp = Math.min(tank.max, tank.hp + tank.max * CRATE.repair);
           this.note('Resupplied: full rack and repairs', tank.kind, 'good');
           this.emit('supply', { u: tank });
         }
@@ -127,20 +135,57 @@ export const cargoMethods = {
     if (this.crates.some((c) => c.used)) {
       this.crates = this.crates.filter((c) => !c.used);
     }
-    if (
-      !this.crates.some((c) => c.at === 'hq' && flat(c, this.pad) < 40) &&
-      (this.crateTimer = (this.crateTimer || 0) + dt) > 25
-    ) {
-      this.crateTimer = 0;
-      this.crates = this.crates.slice(-3);
-      this.crates.push({
-        x: this.pad.x + 13,
-        y: world.heightAt(this.pad.x + 13, this.pad.z),
-        z: this.pad.z,
-        vy: 0,
-        id: this.id++,
-        at: 'hq',
-      });
+    this.restockCrates(dt);
+    this.dropTimer += dt;
+    if (this.dropTimer > DROP.every) {
+      this.dropTimer = 0;
+      this.dropSupplies();
     }
+  },
+
+  /** A crate on a parachute, somewhere on the map. Everyone sees it on their maps. */
+  dropSupplies() {
+    const tile = pick(this.map.areas.flatMap((area) => area.tiles));
+    const { x, z } = this.world.spot(tile.x, tile.z, 0, 90);
+    const y = this.world.groundAt(x, z) + DROP.height;
+    this.crates.push({ x, y, z, vy: 0, id: this.id++, drop: true, chute: true });
+    this.tip(`Supply drop: marked with a parachute on your map. It stays ${DROP.lasts} s after landing`);
+  },
+
+  /** Home and every captured base get a new crate a while after the last one was taken. */
+  restockCrates(dt) {
+    const { crates, crateTimers, pad } = this;
+    const bases = [
+      { base: 'home', spot: () => ({ x: pad.x + 13, z: pad.z }) },
+      ...this.tasks
+        .filter((sector) => sector.done)
+        .map(({ letter, flag }) => ({ base: letter, spot: () => this.world.spot(flag.x, flag.z, 18, 32) })),
+    ];
+    for (const { base, spot } of bases) {
+      if (crates.some((c) => c.base === base && this.isStored(c))) {
+        crateTimers[base] = 0;
+        continue;
+      }
+      crateTimers[base] = (crateTimers[base] ?? CRATE.every) + dt; // the first one is there right after the capture
+      if (crateTimers[base] > CRATE.every) {
+        this.dropOldCrates();
+        this.addCrate(base, spot());
+      }
+    }
+  },
+
+  /** Is this crate still where it came from? */
+  isStored(crate) {
+    return !!crate.from && crate !== this.hawk.hook && flat(crate, crate.from) < 40;
+  },
+
+  dropOldCrates() {
+    const loose = this.crates.filter((c) => c !== this.hawk.hook && !this.isStored(c) && !c.drop);
+    const old = loose.slice(0, -CRATE.loose);
+    this.crates = this.crates.filter((c) => !old.includes(c));
+  },
+
+  addCrate(base, { x, z }) {
+    this.crates.push({ x, y: this.world.heightAt(x, z), z, vy: 0, id: this.id++, base, from: { x, z } });
   },
 };

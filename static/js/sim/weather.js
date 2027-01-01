@@ -1,11 +1,9 @@
 // Weather that changes during the match. It treats both sides the same: whatever hides an enemy also hides you.
-import { SHIFT, WEATHER } from './config.js';
+import { DRIVE, FORECAST, SHIFT, WEATHER } from './config.js';
 import { V3 } from './geometry.js';
 import { clamp, lerp } from '../world/maths.js';
 
-const FORECAST = 20; // seconds of warning before a change
 const NUMBERS = ['sight', 'thermal', 'laser', 'wind', 'mud', 'fog', 'rain', 'dark'];
-const CHARGE = 7; // seconds a helicopter can stay high in a storm before lightning hits it
 
 const seconds = ([from, to]) => from + Math.random() * (to - from);
 
@@ -71,7 +69,7 @@ export const weatherMethods = {
     const heli = this.hawk;
     const storm = weather.kind === 'storm' && weather.dark > 0.8;
     const high = storm && heli.hp > 0 && heli.alt > WEATHER.storm.ceiling;
-    weather.charge = clamp(weather.charge + (high ? dt / CHARGE : -dt / 3), 0, 1);
+    weather.charge = clamp(weather.charge + (high ? dt / WEATHER.storm.charge : -dt / 3), 0, 1);
     if (weather.charge >= 1) {
       weather.charge = 0;
       this.emit('lightning', { p: V3(heli.x, heli.y, heli.z), hit: true });
@@ -96,6 +94,6 @@ export const weatherMethods = {
 
   /** Rain softens the ground: tanks lose speed there, but not on roads. */
   mudSlows(onRoad) {
-    return onRoad ? 1 : lerp(1, 0.78, this.weather.mud);
+    return onRoad ? 1 : lerp(1, DRIVE.mud, this.weather.mud);
   },
 };

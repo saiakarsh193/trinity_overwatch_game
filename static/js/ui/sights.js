@@ -162,7 +162,7 @@ export const sightMethods = {
         }
       }
     });
-    const far = Math.min(unit.range, unit.spec.range);
+    const far = Math.min(flat(unit, unit.aim || unit), unit.spec.range); // from the gun, not from the camera
     const a = unit.gunYaw;
     const sy =
       unit.y +

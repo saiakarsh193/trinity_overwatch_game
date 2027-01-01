@@ -1,26 +1,7 @@
 // Drone wingmen: found on the map, they fly beside the helicopter and shoot what threatens it.
+import { DRONE } from './config.js';
 import { approach, dist, flat, turnTo } from './geometry.js';
 import { clamp, wrap } from '../world/maths.js';
-
-export const DRONE = {
-  name: 'Drone',
-  air: true,
-  hp: 90,
-  gun: {
-    kind: 'mg',
-    dmg: 3,
-    every: 0.13,
-    range: 300,
-    v: 440,
-    spread: 0.014,
-    burst: [6, 1.7],
-    air: 1,
-    land: 1,
-  },
-};
-
-const RELIEF = 75; // seconds until a lost drone is replaced
-const TOP = 64; // m/s, enough to catch up with the helicopter
 
 /** Place in the formation: metres to the side, up and behind. A little ahead, so the pilot sees them. */
 const SLOTS = [
@@ -66,8 +47,8 @@ export function addDrone(game, at) {
 }
 
 export function loseDrone(game) {
-  game.droneRelief.push(RELIEF);
-  game.note(`Drone lost. A new one arrives in ${RELIEF} s`, 'hawk', 'warn');
+  game.droneRelief.push(DRONE.back);
+  game.note(`Drone lost. A new one arrives in ${DRONE.back} s`, 'hawk', 'warn');
 }
 
 export function updateDrones(game, dt) {
@@ -90,7 +71,7 @@ export function updateDrones(game, dt) {
     drone.last += dt;
     drone.safe -= dt;
     if (drone.last > 8) {
-      drone.hp = Math.min(drone.max, drone.hp + dt * 3);
+      drone.hp = Math.min(drone.max, drone.hp + dt * DRONE.heal);
     }
     if (drone.thinkTimer <= 0) {
       drone.thinkTimer = 0.4;
@@ -124,7 +105,7 @@ function fly(game, drone, dt) {
   const dy = y - drone.y;
   const dz = z - drone.z;
   const left = Math.hypot(dx, dy, dz) || 0.01;
-  const speed = Math.min(TOP, left * 1.8);
+  const speed = Math.min(DRONE.speed, left * 1.8);
   const blend = 1 - Math.exp(-dt * 4);
   drone.vx += ((dx / left) * speed + lead.vx * 0.55 - drone.vx) * blend;
   drone.vy += ((dy / left) * speed - drone.vy) * blend;

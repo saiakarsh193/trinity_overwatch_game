@@ -106,6 +106,6 @@ export const towerMethods = {
         return 'jammer';
       }
     }
-    return this.jammed(this.hawk) ? 'jammer' : null;
+    return this.jammed(this.hawk) || this.jammed(p) ? 'jammer' : null; // Goliath brings its own jammers
   },
 };

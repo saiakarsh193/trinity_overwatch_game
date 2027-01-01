@@ -101,8 +101,8 @@ export class Predictor {
 
   /** Trees fall at once here. The host fells them as well and sends the exact speed. */
   crushTrees(tank) {
-    for (const tree of this.live ? this.game.world.treesNear(tank.x, tank.z, 2.6) : []) {
-      this.game.emit('tree', { t: tree, dir: tank.yaw + (tank.speed < 0 ? Math.PI : 0) });
+    for (const tree of this.live ? this.game.world.treesHitBy(tank) : []) {
+      this.game.emit('tree', { t: tree, dir: this.game.world.knockedBy(tank, tree) });
       tree.up = false;
       tank.speed *= 0.86;
     }
@@ -155,7 +155,7 @@ export class Predictor {
     this.takeOffsetAway();
     const mine = { aim: unit.aim, over: unit.over, near: unit.near, range: unit.range };
     for (const [k, v] of replica.ownState()) {
-      unit[k] = v === undefined ? undefined : clone(v);
+      unit[k] = k === 'hook' ? v : clone(v); // the load itself, so it can be moved along with the helicopter
     }
     Object.assign(unit, mine);
     const used = newest.acks[this.own] ?? -1;

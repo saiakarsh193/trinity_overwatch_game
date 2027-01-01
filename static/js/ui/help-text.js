@@ -29,7 +29,7 @@ const BRIEF = [
   ],
   [
     'Capture the flag',
-    'Clear every enemy out of the sector. Then the tank holds the ring around the flag for 15 seconds, with every living player in the sector. Everyone is then repaired and restocked, used spare lives come back, and you can return to that base.',
+    'Clear every enemy out of the sector. Then the tank holds the ring around the flag for 15 seconds, with every living player in the sector. Everyone is then repaired and restocked, used spare lives come back, and you can return to that base. Like home, it also has a supply crate: hook it with the helicopter (X / □) and drop it beside a tank for missiles and repairs. Every minute another crate comes down on a parachute somewhere, marked on every map. Drive a tank to it within a minute of landing, or hook it.',
   ],
   [
     'Upgrades',
@@ -37,7 +37,7 @@ const BRIEF = [
   ],
   [
     'Bonus objectives',
-    'Each sector has one, shown when you enter it: capture it in 5 minutes, lose no vehicle, see 5 enemies with both sensors, destroy 4 with guided missiles, or never let the flag slip. Meet it and everyone picks two upgrades there.',
+    'Each sector has one, shown when you enter it: capture it in 8 minutes, lose no vehicle, see 5 enemies with both sensors, destroy 4 with guided missiles, or never let the flag slip. Meet it and everyone picks two upgrades there.',
   ],
   [
     'Marks and ping wheel',
@@ -49,11 +49,15 @@ const BRIEF = [
   ],
   [
     'Defend home base',
-    'The enemy wants your home base. Each sector you capture sends one attack wave there, stronger every time. The first ones arrive after 60 to 100 seconds, so go back and stop them. While any of them is at home, nobody gets repairs there. If they stay there for 60 seconds, they capture it and you lose. Clear them out and the countdown runs back.',
+    'The enemy wants your home base. Each sector you capture sends one attack wave there, stronger every time. It comes in several pushes from different sides, the first after about a minute and a half, so go back and split up to stop them. Gun trucks and armoured cars chase you, the tanks go for home. While any of them is at home, nobody gets repairs there. If they stay there for 60 seconds, they capture it and you lose. Clear them out and the countdown runs back.',
   ],
   [
-    'Kill Goliath to win',
-    'Once every sector is yours and the last wave is beaten, this giant tank appears just outside the home sector 45 seconds later. It drives in with its guards to capture your home base, and calls for help when damaged. If it stays in the home ring for 10 seconds, you lose, so stop it on the way. It drives faster on Hard and Brutal.',
+    'Destroy Goliath and its convoy to win',
+    'Once every sector is yours and the last wave is beaten, this giant tank sets out 45 seconds later and needs about five minutes to reach your home base, less on Hard and above. Its convoy has guards, two missile defences and two jammers. The laser fails near the jammers, so destroy those first. With a Ghost in the match, only the Ghost can. If Goliath stays in the home ring for 10 seconds, you lose. You win when Goliath and everything that came with it is destroyed. The maps show whatever is left.',
+  ],
+  [
+    'SAM missiles',
+    'Flares (B / ○ or C) only work in the last moment, for 0.8 seconds. Wait until the warning says "Flares now" and the beeping gets faster. Even then, one missile in four ignores them. The surest way out is a hill between you and the missile, or leaving the sector.',
   ],
   [
     'Weather',
@@ -175,6 +179,7 @@ export const TABS = {
     },
   ],
   keys: ['Keyboard'],
+  numbers: ['All numbers'],
 };
 
 export const KEYS = [

@@ -6,7 +6,7 @@ import { biomeColor, leafTint, stoneMap, wildMap } from './biome-looks.js';
 import { coverMap, wayMap } from './ground-cover.js';
 import { groundTextures } from './ground-textures.js';
 import { grassGeo, grassMaterial } from './grass.js';
-import { farFoliage, impostors, nearFoliage, plants, uTime } from './plants.js';
+import { NEAR_TREES, farFoliage, impostors, nearFoliage, plants, uEye, uTime } from './plants.js';
 import { rockMethods } from './rocks.js';
 import { TIMES, skyMesh } from './sky.js';
 import { worn } from './surfaces.js';
@@ -20,6 +20,8 @@ const E = new THREE.Euler();
 const Q = new THREE.Quaternion();
 const V = new THREE.Vector3();
 const M = new THREE.Matrix4();
+/** Distant trees are drawn in blocks of this many ground chunks a side. */
+const BLOCK = 4;
 let shared = null; // plant shapes and photos are the same for every map
 
 export class Landscape {
@@ -88,8 +90,8 @@ export class Landscape {
     }
     for (const g of this.groves) {
       g.near.forEach((m) => (m.visible = true));
-      g.far.forEach((m) => (m.visible = false));
     }
+    this.farTrees.forEach((m) => (m.visible = false));
   }
 
   /** How far the ground of a chunk is off, in metres, when only every step-th point is drawn. */
@@ -181,7 +183,7 @@ export class Landscape {
   buildTrees() {
     const cells = new Map();
     const rnd = rng(this.w.seed + 9);
-    const { geos, near, far, farMat } = shared;
+    const { geos, near } = shared;
     const list = [...this.w.trees];
     for (let i = 0; i < 5200; i++) {
       const x = (rnd() - 0.5) * 1900;
@@ -209,37 +211,68 @@ export class Landscape {
       c.hi = Math.max(c.hi, t.y + 13);
     }
     this.groves = [];
+    this.farTrees = [];
+    const blocks = new Map(); // the pictures of distant trees, in fewer and larger groups
     for (const [k, c] of cells) {
       const [cx, cz] = k.split(',').map(Number);
       const centre = new THREE.Vector3((cx + 0.5) * CS - HALF, (c.lo + c.hi) / 2, (cz + 0.5) * CS - HALF);
       const sphere = new THREE.Sphere(centre, Math.hypot(CS * 0.74, (c.hi - c.lo) / 2 + 4));
-      const g = { centre, near: [], far: [] };
+      const grove = { centre, near: [] };
       for (const kind of ['pine', 'oak', 'bush']) {
         if (c[kind].length) {
-          for (const [geo, mat, to, cast] of [
-            [geos[kind], near, g.near, true],
-            [far[kind], farMat, g.far, false],
-          ]) {
-            const m = new THREE.InstancedMesh(geo, mat, c[kind].length);
-            c[kind].forEach((t, i) => {
-              M.compose(V.set(t.x, t.y - 0.15, t.z), Q.setFromEuler(E.set(0, t.a, 0)), S.setScalar(t.s));
-              m.setMatrixAt(i, M);
-              m.setColorAt(i, C.setRGB(...(t.tint ||= leafTint(this.w, t))));
-              (t.inst ||= []).push([m, i]);
-            });
-            m.boundingSphere = sphere;
-            m.castShadow = cast;
-            m.receiveShadow = cast;
-            m.matrixAutoUpdate = false;
-            this.group.add(m);
-            to.push(m);
-            this.keep(m);
-          }
+          const mesh = this.plant(geos[kind], near, c[kind], sphere);
+          mesh.castShadow = mesh.receiveShadow = true;
+          grove.near.push(mesh);
+          const block = `${Math.floor(cx / BLOCK)},${Math.floor(cz / BLOCK)},${kind}`;
+          blocks.set(block, [...(blocks.get(block) || []), ...c[kind].map((tree) => ({ tree, centre }))]);
         }
       }
-      this.groves.push(g);
+      this.groves.push(grove);
+    }
+    for (const [k, list] of blocks) {
+      this.farTrees.push(this.plantFar(k.split(',')[2], list));
     }
     this.falling = [];
+  }
+
+  /** One mesh with a copy of this shape for every tree. */
+  plant(geometry, material, trees, sphere) {
+    const mesh = new THREE.InstancedMesh(geometry, material, trees.length);
+    trees.forEach((t, i) => {
+      M.compose(V.set(t.x, t.y - 0.15, t.z), Q.setFromEuler(E.set(0, t.a, 0)), S.setScalar(t.s));
+      mesh.setMatrixAt(i, M);
+      mesh.setColorAt(i, C.setRGB(...(t.tint ||= leafTint(this.w, t))));
+      (t.inst ||= []).push([mesh, i]);
+    });
+    mesh.boundingSphere = sphere;
+    mesh.matrixAutoUpdate = false;
+    this.group.add(mesh);
+    this.keep(mesh);
+    return mesh;
+  }
+
+  /** Pictures of distant trees. Each knows the middle of its grove and hides while the full trees of that grove are shown. */
+  plantFar(kind, list) {
+    const { far, farMat } = shared;
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(far[kind].attributes)) {
+      geometry.setAttribute(name, attribute);
+    }
+    geometry.setIndex(far[kind].index);
+    const middles = new Float32Array(list.flatMap(({ centre }) => centre.toArray()));
+    geometry.setAttribute('grove', new THREE.InstancedBufferAttribute(middles, 3));
+    const box = new THREE.Box3();
+    for (const { tree } of list) {
+      box.expandByPoint(V.set(tree.x, tree.y, tree.z));
+    }
+    const sphere = box.expandByScalar(16).getBoundingSphere(new THREE.Sphere());
+    this.keep(geometry);
+    return this.plant(
+      geometry,
+      farMat,
+      list.map(({ tree }) => tree),
+      sphere,
+    );
   }
 
   /** Knock a tree over in a direction. down: it fell earlier and already lies there. */
@@ -249,7 +282,7 @@ export class Landscape {
     }
     t.fallen = true;
     t.up = false;
-    this.falling.push({ t, dir, k: down ? 1.4 : 0, v: 0.4 });
+    this.falling.push({ t, dir, k: down ? 1.4 : 0, v: 2 });
   }
 
   /** Trees that fell before this player came in. */
@@ -270,9 +303,10 @@ export class Landscape {
   buildBridges() {
     const concrete = new THREE.MeshStandardMaterial({ color: '#94999b', roughness: 0.85 });
     const steel = new THREE.MeshStandardMaterial({ color: '#5b5f5c', roughness: 0.6, metalness: 0.5 });
-    concrete.onBeforeCompile = steel.onBeforeCompile = worn;
+    const asphalt = new THREE.MeshStandardMaterial({ color: '#5a5654', roughness: 0.95 });
+    concrete.onBeforeCompile = steel.onBeforeCompile = asphalt.onBeforeCompile = worn;
     const root = new THREE.Group();
-    this.keep(concrete, steel);
+    this.keep(concrete, steel, asphalt);
     for (const b of this.w.bridges) {
       const g = new THREE.Group();
       g.position.set(b.x, b.y, b.z);
@@ -285,6 +319,7 @@ export class Landscape {
         g.add(m);
       };
       add(concrete, b.hw * 2, 0.9, b.len, 0, -0.42, 0);
+      add(asphalt, b.hw * 2 - 1.2, 0.06, b.len, 0, 0.04, 0); // the road goes on over the bridge
       for (const s of [-1, 1]) {
         add(concrete, 0.5, 0.7, b.len, s * (b.hw - 0.2), 0.3, 0);
         add(steel, 0.12, 0.12, b.len, s * (b.hw - 0.2), 1.25, 0);
@@ -303,6 +338,27 @@ export class Landscape {
         m.rotation.x = s * Math.atan2(drop, RAMP);
         m.castShadow = true;
         g.add(m);
+        const surface = new THREE.Mesh(
+          new THREE.BoxGeometry(b.hw * 2 - 1.2, 0.06, Math.hypot(RAMP, drop) + 0.6),
+          asphalt,
+        );
+        surface.position.set(0, -drop / 2 + 0.04, m.position.z);
+        surface.rotation.x = m.rotation.x;
+        g.add(surface);
+        // railings go on down the ramp, until it is close to the ground
+        const long = RAMP * 0.72;
+        for (const side of [-1, 1]) {
+          for (const [mat, w, h, up] of [
+            [concrete, 0.5, 0.7, 0.3],
+            [steel, 0.12, 0.12, 1.25],
+          ]) {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(w, h, Math.hypot(long, drop * 0.72)), mat);
+            rail.position.set(side * (b.hw - 0.2), up - drop * 0.36, s * (b.len / 2 + long / 2));
+            rail.rotation.x = m.rotation.x;
+            rail.castShadow = true;
+            g.add(rail);
+          }
+        }
       });
       for (let i = 1; i < 4; i++) {
         add(concrete, b.hw * 1.7, 14, 1.8, 0, -7.6, -b.len / 2 + (b.len * i) / 4);
@@ -380,22 +436,22 @@ export class Landscape {
     for (const { mesh, centre, reach } of this.stones) {
       mesh.visible = centre.distanceTo(p) / Math.min(zoom, 5) < reach;
     }
-    for (const g of this.groves) {
-      const d = g.centre.distanceTo(p) / Math.min(zoom, 5);
-      const n = d < 165;
-      for (const m of g.near) {
-        m.visible = n;
+    uEye.value.set(p.x, p.y, p.z, Math.min(zoom, 5));
+    for (const { centre, near } of this.groves) {
+      const close = centre.distanceTo(p) / Math.min(zoom, 5) < NEAR_TREES;
+      for (const mesh of near) {
+        mesh.visible = close;
       }
-      for (const m of g.far) {
-        m.visible = !n;
-      }
+    }
+    for (const mesh of this.farTrees) {
+      mesh.visible = true;
     }
   }
 
   update(dt) {
     uTime.value += dt;
     this.falling = this.falling.filter((f) => {
-      f.v += f.k * 3.4 * dt + dt;
+      f.v += (f.k * 7 + 2) * dt; // down in about half a second
       f.k = Math.min(1.42, f.k + f.v * dt);
       const { t } = f;
       Q.setFromAxisAngle(V.set(Math.cos(f.dir), 0, -Math.sin(f.dir)), f.k).multiply(

@@ -1,19 +1,7 @@
 // Light tanks found on the map that follow the player's tank, cover it, and hold on request.
-import { WADE } from './config.js';
+import { ESCORT, WADE } from './config.js';
 import { approach, flat, turnTo } from './geometry.js';
 import { clamp, wrap } from '../world/maths.js';
-
-const gun = (o) => ({ land: 1, ...o });
-
-export const ESCORT = {
-  cannon: {
-    name: 'Escort',
-    hp: 300,
-    r: 2.7,
-    h: 1.4,
-    gun: gun({ kind: 'cannon', dmg: 45, every: 6.5, range: 360, v: 300, spread: 0.006, air: 0 }),
-  },
-};
 
 const TYPES = ['cannon']; // one entry per escort you can have
 
@@ -22,8 +10,6 @@ const GAP = [30];
 const SLACK = 14;
 
 const SPREAD = [[21, -13]];
-
-const RELIEF = 120;
 
 function add(game, n, p, yaw) {
   const type = TYPES[n];
@@ -101,8 +87,8 @@ export function order(game) {
 }
 
 export function loseEscort(game, escort) {
-  game.relief.push({ n: escort.n, t: RELIEF });
-  game.note(`Escort lost. A replacement arrives in ${RELIEF} s`, 'hammer', 'warn');
+  game.relief.push({ n: escort.n, t: escort.spec.back });
+  game.note(`Escort lost. A replacement arrives in ${escort.spec.back} s`, 'hammer', 'warn');
 }
 
 export function updateEscorts(game, dt) {
@@ -145,7 +131,7 @@ function act(game, escort, dt, airborne) {
   escort.last += dt;
   escort.safe -= dt;
   if (escort.last > 8) {
-    escort.hp = Math.min(escort.max, escort.hp + dt * 5);
+    escort.hp = Math.min(escort.max, escort.hp + dt * escort.spec.heal);
   }
   if (escort.thinkTimer <= 0) {
     escort.thinkTimer = 0.35;

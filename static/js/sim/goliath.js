@@ -1,5 +1,5 @@
 // Goliath, the final boss.
-import { GOLIATH_CALLS, GOLIATH_START, HOME_HOLD, ZONE } from './config.js';
+import { GOLIATH_ARMS, GOLIATH_CALLS, GOLIATH_START, HOME_HOLD, ZONE } from './config.js';
 import { V3, approach, dirOf, flat, turnTo } from './geometry.js';
 import { wrap } from '../world/maths.js';
 
@@ -24,20 +24,30 @@ export const goliathMethods = {
     }
   },
 
-  /** A place on a road to home, just outside the home sector and away from the tanks. */
+  /** A place on a road to home, far enough out to leave time for the fight, and away from the tanks. */
   goliathStart() {
     const { world } = this;
     const starts = world.bases
       .map((base) => {
-        const p = world.spot(base.x, base.z, 0, 30);
-        return world
-          .path(p, world.hq)
-          .reverse()
-          .find((q) => this.map.distanceTo(this.homeArea, q) > GOLIATH_START);
+        const way = world.path(world.spot(base.x, base.z, 0, 30), world.hq).reverse();
+        let road = 0;
+        let start = null;
+        for (const [i, q] of way.entries()) {
+          road += i ? flat(q, way[i - 1]) : 0;
+          if (this.map.distanceTo(this.homeArea, q) > GOLIATH_START.outside) {
+            start = { x: q.x, z: q.z, road };
+            if (road >= GOLIATH_START.road) {
+              break;
+            }
+          }
+        }
+        return start;
       })
       .filter(Boolean);
     const gap = (p) => Math.min(...this.tanks.map((tank) => (tank.hp > 0 ? flat(tank, p) : 1e4)));
-    return starts.sort((a, b) => gap(b) - gap(a))[0] || world.spot(world.hq.x, world.hq.z, 700, 900);
+    const long = starts.filter((p) => p.road >= GOLIATH_START.road);
+    const best = long.length ? long.sort((a, b) => gap(b) - gap(a)) : starts.sort((a, b) => b.road - a.road);
+    return best[0] || world.spot(world.hq.x, world.hq.z, 700, 900);
   },
 
   /** Each time its health drops past the next mark, more enemies come to help. */
@@ -60,9 +70,10 @@ export const goliathMethods = {
   updateGoliath(enemy, dt) {
     const world = this.world;
     const hq = world.hq;
+    const { wards } = GOLIATH_ARMS;
     if (enemy.shield === undefined) {
-      enemy.wards = 2;
-      enemy.shield = 2;
+      enemy.wards = wards[0];
+      enemy.shield = wards[0];
       enemy.shieldTimer = 0;
       enemy.turrets = [
         [1, 1],
@@ -73,12 +84,12 @@ export const goliathMethods = {
       enemy.main = { gunYaw: enemy.yaw, gunPitch: 0, cooldown: 6 };
     }
     enemy.shieldTimer += dt;
-    if (enemy.shield < enemy.wards && enemy.shieldTimer > 9) {
+    if (enemy.shield < enemy.wards && enemy.shieldTimer > GOLIATH_ARMS.recharge) {
       enemy.shield = enemy.wards;
       this.emit('shieldUp', { e: enemy });
     }
-    if (enemy.wards < 3 && enemy.hp < enemy.max * 0.5) {
-      enemy.wards = 3;
+    if (enemy.wards < wards[1] && enemy.hp < enemy.max * 0.5) {
+      enemy.wards = wards[1];
       this.note('Goliath at half health and faster. Spare lives are back', 'both', 'warn');
       this.restoreSpareLives();
     }
@@ -92,7 +103,8 @@ export const goliathMethods = {
     }
     const p = enemy.path[0];
     const left = flat(enemy, hq);
-    let want = (enemy.spec.speed + this.difficulty.goliath) * (enemy.wards > 2 ? 1.3 : 1);
+    let want =
+      (enemy.spec.speed + this.difficulty.goliath) * (enemy.wards > wards[0] ? GOLIATH_ARMS.faster : 1);
     if (p) {
       const to = Math.atan2(p.x - enemy.x, p.z - enemy.z);
       if (Math.abs(wrap(to - enemy.yaw)) > 0.8) {
@@ -115,16 +127,9 @@ export const goliathMethods = {
     }
     const sin = Math.sin(enemy.yaw);
     const cos = Math.cos(enemy.yaw);
-    const cannon = { kind: 'cannon', dmg: 80, every: 5, range: enemy.spec.reach.land, v: 300, spread: 0.011 };
-    const flak = {
-      kind: 'flak',
-      dmg: 8,
-      every: 0.12,
-      range: enemy.spec.reach.air,
-      v: 500,
-      spread: 0.024,
-      burst: [10, 2.6],
-    };
+    const cannon = { ...GOLIATH_ARMS.cannon, range: enemy.spec.reach.land };
+    const flak = { ...GOLIATH_ARMS.flak, range: enemy.spec.reach.air };
+    const { shells, sam } = GOLIATH_ARMS;
     const tankTarget = this.tankSeen(enemy);
     for (const turret of enemy.turrets) {
       turret.cooldown -= dt;
@@ -146,14 +151,14 @@ export const goliathMethods = {
         main.cooldown < 0 &&
         Math.abs(wrap(main.gunYaw - Math.atan2(target.x - enemy.x, target.z - enemy.z))) < 0.05
       ) {
-        main.cooldown = 11 * this.difficulty.rate;
-        for (let i = 0; i < 4; i++) {
+        main.cooldown = shells.every * this.difficulty.rate;
+        for (let i = 0; i < shells.count; i++) {
           this.strikes.push({
             x: target.x + target.vx * 2 + (Math.random() - 0.5) * 30,
             z: target.z + target.vz * 2 + (Math.random() - 0.5) * 30,
             t: 2.6 + i * 0.35,
-            r: 13,
-            dmg: 115 * this.difficulty.dmg,
+            r: shells.splash,
+            dmg: shells.dmg * this.difficulty.dmg,
           });
         }
         this.emit('fire', {
@@ -167,10 +172,10 @@ export const goliathMethods = {
     enemy.gunYaw = main.gunYaw;
     enemy.gunPitch = 0.1;
     if ((enemy.samTimer = (enemy.samTimer ?? 8) - dt) < 0 && enemy.sees[0] && this.hawk.hp > 0) {
-      enemy.samTimer = 19 * this.difficulty.react + 4;
+      enemy.samTimer = sam.every * this.difficulty.react + 4;
       this.hawk.painted = this.time;
       this.hawk.paintedBy = enemy;
-      this.launchSam(enemy, this.hawk, 180);
+      this.launchSam(enemy, this.hawk, sam.dmg);
     }
   },
 };

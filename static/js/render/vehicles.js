@@ -33,12 +33,28 @@ export const vehicleMethods = {
                 : buildUnit(unit.type);
       this.models.set(unit, model);
       this.scene.add(model.root);
+      this.placeOnce(model.root);
       model.base = Object.entries(model.mats)
         .filter(([, x]) => x.emissive)
         .map(([, x]) => [x, x.emissive.clone(), x.emissiveIntensity]);
       model.at = new THREE.Vector3(unit.x, unit.y, unit.z);
     }
     return model;
+  },
+
+  /** Work out where the parts of a model are once per frame instead of once per view, and only while it can be seen. */
+  placeOnce(root) {
+    const place = root.updateMatrixWorld;
+    const stage = this;
+    let placed = -1;
+    root.updateMatrixWorld = function (force) {
+      if (force) {
+        place.call(this, true);
+      } else if (this.visible && placed !== stage.frames) {
+        placed = stage.frames;
+        place.call(this, false);
+      }
+    };
   },
 
   pose(unit, dt) {
@@ -147,7 +163,7 @@ export const vehicleMethods = {
     );
     const pull = Math.abs(unit.roll || 0) * 1.6 + Math.abs(yr) * 0.35 - 0.75;
     if (pull > 0 && unit.hp > 0) {
-      r.updateMatrixWorld();
+      r.updateMatrixWorld(true);
       for (const x of [-3.1, 3.1]) {
         vecA.set(x, 0, 0).applyMatrix4(r.matrixWorld);
         this.fx.puff.spawn({

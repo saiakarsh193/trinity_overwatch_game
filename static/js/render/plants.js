@@ -197,12 +197,24 @@ export function nearFoliage() {
 }
 
 /** For the pictures of trees far away. */
+/** Trees are drawn in full up to this many metres from the camera, and as flat pictures beyond. */
+export const NEAR_TREES = 165;
+
+/** For the pictures: where the camera is, and how far it zooms in. */
+export const uEye = { value: new THREE.Vector4(0, 0, 0, 1) };
+
 export function farFoliage(map) {
   const m = leafy(map);
   m.onBeforeCompile = (s) => {
     even(s);
     lightThrough(s, '.35');
     frosted(s, '1.');
+    s.uniforms.uEye = uEye;
+    s.vertexShader = `attribute vec3 grove;\nuniform vec4 uEye;\n${s.vertexShader}`.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      transformed *= step(${NEAR_TREES.toFixed(1)}, distance(grove, uEye.xyz) / uEye.w); // full trees stand here instead`,
+    );
   };
   return m;
 }

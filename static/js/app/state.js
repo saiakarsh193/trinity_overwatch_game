@@ -10,7 +10,7 @@ const SAVE_KEY = 'hawkHammer1';
 
 /** The parts that change while the page is open. */
 export const app = {
-  screen: 'loading', // loading, menu, play, pause, map, settings or over
+  screen: 'loading', // loading, menu, play, pause, leave, map, settings or over
   settingsFrom: 'menu', // the screen that settings opened over
   game: null,
   stage: null,
@@ -56,6 +56,7 @@ export const options = {
   assist: true,
   buzz: true,
   stats: true, // the small line with frame rate and ping
+  fps: 60, // most frames a second during a match, 0 for no limit
   volume: 100,
   seed: 1 + Math.floor(Math.random() * 9999),
   invert: {},

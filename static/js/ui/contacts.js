@@ -4,6 +4,17 @@ import { FOE, FUSED, LASER, RADAR } from './colors.js';
 import { clamp } from '../world/maths.js';
 
 export const contactMethods = {
+  /** The box around an enemy in sight: just its four corners. */
+  cornerBox(x, y, size, color, weight = 1.4) {
+    this.ink(color, weight, () => {
+      for (const a of [-size, size]) {
+        for (const b of [-size, size]) {
+          this.line(x + a, y + b, x + a * 0.55, y + b, x + a, y + b, x + a, y + b * 0.55);
+        }
+      }
+    });
+  },
+
   contacts(game, kind, cam, width, height, unit) {
     const ctx = this.ctx;
     const em = this.em;
@@ -63,22 +74,7 @@ export const contactMethods = {
           ctx.stroke();
         });
       } else if (live) {
-        this.ink(color, 1.4, () => {
-          for (const a of [-1, 1]) {
-            for (const b of [-1, 1]) {
-              this.line(
-                screen.x + a * size,
-                screen.y + b * size,
-                screen.x + a * size * 0.55,
-                screen.y + b * size,
-                screen.x + a * size,
-                screen.y + b * size,
-                screen.x + a * size,
-                screen.y + b * size * 0.55,
-              );
-            }
-          }
-        });
+        this.cornerBox(screen.x, screen.y, size, color);
       } else {
         ctx.setLineDash([4, 4]);
         this.ink(color, 1.5, () => this.arc(screen.x, screen.y, em));

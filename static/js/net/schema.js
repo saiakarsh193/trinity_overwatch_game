@@ -10,7 +10,7 @@ export const KINDS = {
   match: {
     only: set(`foes missiles crates marks pings smokes strikes over team drones finds homeDown laser mines supplyRun
       weather day hammer tanks ghost hawk units hold crew tasks gunPace goal wave wires sideJob laserJam split boss
-      bossTimer siege pad difficulty solids`),
+      bossTimer siege remnant pad difficulty solids`),
     timers: {},
   },
   enemy: {
@@ -49,7 +49,7 @@ export const KINDS = {
   wires: { except: set(''), timers: { left: -1 } },
   weather: { except: set('told strikeTimer windYaw'), timers: { left: -1 } },
   day: { except: set(''), timers: { t: 1 } },
-  job: { except: set('list checkAt'), timers: { t: -1 } },
+  job: { except: set('list checkAt pushes'), timers: { t: -1 } },
   plain: { except: set('list'), timers: { life: -1, t: -1 } },
 };
 

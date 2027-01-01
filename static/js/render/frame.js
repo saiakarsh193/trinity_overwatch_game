@@ -1,7 +1,7 @@
 // Stage: everything that moves each frame, such as shots, missiles, the laser and wrecks.
 import * as THREE from 'three';
 import { moveScenery } from '../models/scenery.js';
-import { buildCrate, buildMissile } from '../models/props.js';
+import { buildCrate, buildMissile, buildParachute } from '../models/props.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const vecC = new THREE.Vector3();
@@ -27,6 +27,7 @@ export const frameMethods = {
     const game = this.game;
     const { fx, scene } = this;
     this.clock += dt;
+    this.frames++;
     this.land.update(dt);
     this.updateWeatherLook(dt);
     moveScenery(this.places.moving, this.clock, game.weather?.wind);
@@ -246,6 +247,14 @@ export const frameMethods = {
         scene.add(b);
       }
       b.position.set(c.x, c.y, c.z);
+      if (c.chute && !b.userData.chute) {
+        b.add((b.userData.chute = buildParachute()));
+      }
+      const { chute } = b.userData;
+      if (chute) {
+        chute.visible = !!c.chute;
+        b.rotation.z = c.chute ? Math.sin(this.clock * 1.1 + c.id) * 0.1 : 0;
+      }
     }
     for (const [c, b] of this.boxes) {
       if (!game.crates.includes(c)) {

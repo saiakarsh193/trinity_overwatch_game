@@ -1,9 +1,8 @@
 // Day and night. In the dark everyone sees less, players most of all, unless they use the thermal camera.
-import { NIGHT, TIME_CHOICES } from './config.js';
+import { FORECAST, NIGHT, TIME_CHOICES } from './config.js';
 import { lerp, smooth } from '../world/maths.js';
 
 const FIXED = { day: 0, dusk: 0.5, night: 1 };
-const WARNING = 20; // seconds
 
 /** How far into the night it is, 0 (day) to 1 (night), at a moment of the cycle. 0.5 is dusk or dawn. */
 function nightAt(t) {
@@ -35,7 +34,7 @@ export const daylightMethods = {
       day.t = 0;
       day.warned = false;
     }
-    if (!day.warned && day.t > nightfall - WARNING) {
+    if (!day.warned && day.t > nightfall - FORECAST) {
       day.warned = true;
       this.note('Night is falling. Use thermal, Y / △ or R', 'both', 'warn');
     }

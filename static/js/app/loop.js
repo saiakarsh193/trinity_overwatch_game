@@ -5,12 +5,21 @@ import { clearPresses, readControls } from './controls.js';
 import { reactTo } from './feedback.js';
 import { arrangePanes, panes, resize, visibleScreen } from './layout.js';
 import { updateLobby } from './lobby.js';
-import { backToLobby, pauseMatch, resumeMatch, openSharedMap, closeSharedMap, startMatch } from './match.js';
+import {
+  askToLeave,
+  backToLobby,
+  cancelLeave,
+  closeSharedMap,
+  openSharedMap,
+  pauseMatch,
+  resumeMatch,
+  startMatch,
+} from './match.js';
 import { openSettings, settingsScreen } from './options.js';
-import { app, hud, input, renderer, viewer } from './state.js';
+import { app, hud, input, options, renderer, viewer } from './state.js';
 import { beginStats, endStats } from './stats.js';
 import { labels } from '../input.js';
-import { flat } from '../sim/geometry.js';
+import { flaresWork, flat } from '../sim/geometry.js';
 import { STEP } from '../sim/game.js';
 import { SHARED } from '../ui/full-map.js';
 
@@ -29,6 +38,7 @@ export function tick(now = performance.now()) {
     menu: tickMenu,
     play: tickMatch,
     pause: tickPause,
+    leave: tickLeave,
     map: tickSharedMap,
     settings: tickSettings,
     over: tickResults,
@@ -162,7 +172,11 @@ function playWarnings(game, dt) {
     return;
   }
   const heli = game.hawk;
-  if (game.missiles.some((m) => m.foe && m.target === heli)) {
+  const inbound = game.missiles.filter((m) => m.foe && m.target === heli);
+  if (inbound.some((m) => flaresWork(m, heli))) {
+    audio.play('flareNow');
+    app.nextBeep = 0.09;
+  } else if (inbound.length) {
     audio.play('missileWarn');
     app.nextBeep = 0.16;
   } else if (heli.hp > 0 && game.time - (heli.painted ?? -9) < 0.4) {
@@ -189,7 +203,7 @@ function tickPause() {
       return true;
     }
     if (hit.back) {
-      backToLobby();
+      askToLeave();
       return true;
     }
     if (hit.y) {
@@ -198,6 +212,27 @@ function tickPause() {
     }
     if (hit.x) {
       openSharedMap(id);
+      return true;
+    }
+  }
+}
+
+/** "Are you sure?" before leaving. Pressing the button that opened it again does nothing. */
+function tickLeave() {
+  const everyoneBack = !!app.online || app.seats.every((s) => input.devices.has(s.id));
+  for (const [id, device] of input.devices) {
+    if (!app.online && everyoneBack && !app.seats.some((s) => s.id === id)) {
+      continue; // someone who is not playing
+    }
+    if (chooseButton('leave', device)) {
+      return true;
+    }
+    if (device.hit.b || device.hit.pause) {
+      cancelLeave();
+      return true;
+    }
+    if (device.hit.y) {
+      backToLobby();
       return true;
     }
   }
@@ -276,18 +311,43 @@ function drawScreen(dt) {
   }
 }
 
-/** Lower the resolution a step when frames stay slow, raise it again when there is room. */
+/** Seconds of steady frames before a higher resolution is tried. Doubles each time that turns out too slow. */
+let patience = 8;
+let steady = 0;
+
+/** Lower the resolution a step when frames stay slow, raise it again when they have been on time for a while. */
 function adaptResolution(ms) {
   app.slow = app.slow * 0.97 + ms * 0.03;
-  if (app.slow > 21 && app.scale > 0.6) {
-    app.scale -= 0.1;
-    app.slow = 14;
-    resize();
-  } else if (app.slow < 9 && app.scale < 1) {
-    app.scale = Math.min(1, app.scale + 0.05);
-    app.slow = 14;
-    resize();
+  steady = app.slow < 18.5 ? steady + ms / 1000 : 0;
+  const slower = app.slow > 21 && app.scale > 0.6;
+  if (!slower && !(steady > patience && app.scale < 1)) {
+    return;
   }
+  if (slower) {
+    patience = Math.min(240, patience * 2);
+  }
+  app.scale = Math.min(1, app.scale + (slower ? -0.1 : 0.1));
+  app.slow = 14;
+  steady = 0;
+  resize();
+}
+
+/** Frames a second for the scene behind the lobby, the pause menu and other screens. More would only heat the computer. */
+const IDLE_FPS = 30;
+let due = 0; // when the next frame may be drawn
+
+/** Is it too early for another frame? Screens can be much faster than the game needs to be. */
+function tooSoon(now) {
+  const fps = ['play', 'map'].includes(app.screen) ? options.fps : IDLE_FPS;
+  if (!fps) {
+    return false;
+  }
+  const every = 1000 / fps - 0.2; // a touch faster, so a screen of exactly this speed never misses one
+  if (now < due - 3) {
+    return true;
+  }
+  due = due + every < now - every ? now : due + every; // one late frame does not delay the next
+  return false;
 }
 
 /** Browsers stop drawing hidden pages, and slow down their timers. A host's match goes on for the others, so a worker keeps time. */
@@ -303,7 +363,7 @@ export function keepHosting() {
 
 export function frame(now) {
   requestAnimationFrame(frame);
-  if (window.hawkHammer.manual) {
+  if (window.hawkHammer.manual || tooSoon(now)) {
     return;
   }
   if (app.screen === 'play') {

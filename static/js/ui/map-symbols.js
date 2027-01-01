@@ -100,10 +100,19 @@ export const mapSymbolMethods = {
         this.nameSpot(x, y, 'Mine');
       }
     }
-    for (const b of game.crates.filter((crate) => game.onMap(crate))) {
+    for (const b of game.crates) {
       const [x, y] = at(b.x, b.z);
+      if (b.drop) {
+        this.dropIcon(x, y, em, b);
+        const time = b.chute ? 'Coming down' : `${Math.ceil(b.life)} s left`;
+        this.nameSpot(x, y, 'Supply drop', `${time}. Drive a tank to it, or hook it with the helicopter`);
+        continue;
+      }
+      if (!game.onMap(b)) {
+        continue;
+      }
       this.taskIcon('crate', x, y, em * 0.7, WARN);
-      this.nameSpot(x, y, 'Supply crate', 'Drive over it for repairs and ammo');
+      this.nameSpot(x, y, 'Supply crate', 'The helicopter can bring it to a tank: missiles and repairs');
     }
     this.mapEnemies(game, kind, at, s, em);
     if (game.laser) {
@@ -115,19 +124,42 @@ export const mapSymbolMethods = {
       this.nameSpot(x, y, 'Laser');
     }
     for (const m of game.missiles) {
-      this.vehicleDot(...at(m.x, m.z), m.foe ? FOE : INK);
+      this.missileOnMap(m, at, em, m.foe ? FOE : INK);
     }
     this.towersOnMap(game, kind, at, em);
     this.findsOnMap(game, at, em);
     this.jobsOnMap(game, at, em);
   },
 
-  vehicleDot(x, y, color) {
+  /** An arrowhead with a short trail. Enemy missiles are larger and pulse. */
+  missileOnMap(missile, at, em, color) {
+    const [x, y] = at(missile.x, missile.z);
+    const [backX, backY] = at(missile.x - missile.vx * 0.5, missile.z - missile.vz * 0.5);
+    this.ink(color, missile.foe ? 2.4 : 1, () => this.line(backX, backY, x, y));
+    this.missileMark(x, y, Math.atan2(y - backY, x - backX), color, em * (missile.foe ? 1.25 : 0.55));
+    if (missile.foe) {
+      this.pulse(x, y, em * 1.7, color);
+      this.nameSpot(x, y, 'SAM missile');
+    }
+  },
+
+  missileMark(x, y, angle, color, size) {
     const { ctx } = this;
+    const corner = (turn, r) => [x + Math.cos(angle + turn) * r, y + Math.sin(angle + turn) * r];
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(x, y, 2, 0, 7);
+    ctx.moveTo(...corner(0, size));
+    ctx.lineTo(...corner(2.5, size));
+    ctx.lineTo(...corner(Math.PI, size * 0.35));
+    ctx.lineTo(...corner(-2.5, size));
+    ctx.closePath();
     ctx.fill();
+  },
+
+  /** Could something at this point of the canvas be seen? reach: its size in pixels. */
+  inWindow(x, y, reach = 0) {
+    const { window } = this;
+    return !window || Math.hypot(x - window.x, y - window.y) < window.r + reach;
   },
 
   mapEnemies(game, kind, at, s, em) {
@@ -136,7 +168,7 @@ export const mapSymbolMethods = {
     const own = age[kind] || ((k) => Math.min(k.eye, k.tank));
     for (const enemy of game.alive || []) {
       const k = enemy.track;
-      if (!k || !game.enemyOnMap(enemy)) {
+      if (!k || !this.inWindow(...at(k.x, k.z)) || !game.enemyOnMap(enemy)) {
         continue;
       }
       const ownRadar = kind !== 'hawk' && game.wasPulsed(enemy);

@@ -1,5 +1,5 @@
 // Hidden finds: places worth a detour. They unlock an escort tank, a drone, repairs and better weapons.
-import { FINDS } from './config.js';
+import { FINDS, REWARD } from './config.js';
 import { addDrone } from './drones.js';
 import { unlockEscort } from './escorts.js';
 import { flat } from './geometry.js';
@@ -11,10 +11,10 @@ const REWARDS = {
   escort(game, find) {
     if (game.ghost) {
       for (const tank of game.tanks) {
-        tank.max *= 1.15;
+        tank.max *= 1 + REWARD.armour;
         tank.hp = tank.hp > 0 ? tank.max : 0;
       }
-      return 'its mechanics add 15% armour to both tanks';
+      return `its mechanics add ${Math.round(REWARD.armour * 100)}% armour to both tanks`;
     }
     unlockEscort(game, find);
     return 'an escort tank joins you';
@@ -30,21 +30,21 @@ const REWARDS = {
     return 'its mechanics repaired everyone to full health';
   },
   rapid(game) {
-    game.gunPace = 0.8;
-    return 'all your guns fire 25% faster for the rest of the operation';
+    game.gunPace = REWARD.pace;
+    return `all your guns fire ${Math.round((1 / REWARD.pace - 1) * 100)}% faster for the rest of the operation`;
   },
   ammo(game) {
     for (const unit of [game.hawk, game.hammer]) {
-      unit.rackMax += 1;
+      unit.rackMax += REWARD.missiles;
       unit.rack = unit.hp > 0 ? unit.rackMax : unit.rack;
     }
-    game.hawk.ammoMax += 300;
+    game.hawk.ammoMax += REWARD.rounds;
     game.hawk.ammo = game.hawk.ammoMax;
-    const both = '1 more missile for the tank and helicopter, 300 more helicopter rounds';
+    const both = `${REWARD.missiles} more missile${REWARD.missiles > 1 ? 's' : ''} for the tank and helicopter, ${REWARD.rounds} more helicopter rounds`;
     if (!game.ghost) {
       return both;
     }
-    game.ghost.heatRate *= 0.922; // about 5.2 seconds of fire instead of 4.5, as it also cools while firing
+    game.ghost.heatRate *= REWARD.heat; // about 5.2 seconds of fire instead of 4.5, as it also cools while firing
     game.ghost.heat = 0;
     return `${both}, slower overheating for the Ghost`;
   },
@@ -61,7 +61,7 @@ const REWARDS = {
   },
   coffee(game) {
     game.coffee = true;
-    return 'missiles, radar and smoke are ready 30% sooner';
+    return `missiles, radar and smoke are ready ${Math.round(REWARD.coffee * 100)}% sooner`;
   },
 };
 
@@ -140,9 +140,9 @@ export const findMethods = {
   updateFinds(dt) {
     if (this.coffee) {
       for (const tank of this.tanks) {
-        tank.rackTimer += dt * 0.3;
-        tank.radarTimer -= dt * 0.3;
-        tank.smokeTimer -= dt * 0.3;
+        tank.rackTimer += dt * REWARD.coffee;
+        tank.radarTimer -= dt * REWARD.coffee;
+        tank.smokeTimer -= dt * REWARD.coffee;
       }
     }
     for (const find of this.finds) {

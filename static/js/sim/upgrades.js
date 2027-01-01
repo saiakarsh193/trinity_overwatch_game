@@ -1,41 +1,44 @@
 // Upgrades: after each captured sector, every player picks one of three for their own vehicle.
 // None of them adds missile or bullet capacity. Only the weapons cache does that.
-import { STEALTH } from './config.js';
+import { FLARE, HELICOPTER, RADAR, STEALTH, UPGRADE } from './config.js';
 import { rng } from '../world/maths.js';
 
 /** Seconds the cards stay open without a button press. */
 const OPEN_FOR = 12;
 
+/** 0.2 becomes '20%'. */
+const pct = (share) => `${Math.round(share * 100)}%`;
+
 const armour = {
   name: 'Extra armour',
-  text: '20% more health',
+  text: `${pct(UPGRADE.armour)} more health`,
   levels: 2,
   fit(unit) {
-    const more = unit.max * 0.2;
+    const more = unit.max * UPGRADE.armour;
     unit.max += more;
     unit.hp += unit.hp > 0 ? more : 0;
   },
 };
 const repairs = {
   name: 'Field repairs',
-  text: 'Repairs itself up to 60% health when out of a fight',
+  text: `Repairs itself up to ${pct(UPGRADE.repairTo)} health when out of a fight`,
   levels: 1,
-  fit: (unit) => (unit.selfRepair = 9),
+  fit: (unit) => (unit.selfRepair = UPGRADE.repair),
 };
 const engine = {
   name: 'Stronger engine',
-  text: '12% faster',
+  text: `${pct(UPGRADE.engine)} faster`,
   levels: 2,
   fit(tank) {
-    tank.spec.speed *= 1.12;
-    tank.spec.back *= 1.12;
+    tank.spec.speed *= 1 + UPGRADE.engine;
+    tank.spec.back *= 1 + UPGRADE.engine;
   },
 };
 const smoke = {
   name: 'Repair smoke',
-  text: 'Smoke also repairs 15% of your health',
+  text: `Smoke also repairs ${pct(UPGRADE.smoke)} of your health`,
   levels: 1,
-  fit: (tank) => (tank.smokeRepair = 0.15),
+  fit: (tank) => (tank.smokeRepair = UPGRADE.smoke),
 };
 
 /** What each vehicle can be offered. levels: how many times it can be picked. fit: applies one level. */
@@ -47,33 +50,33 @@ export const UPGRADES = {
     smoke,
     cannon: {
       name: 'Autoloader',
-      text: 'Cannon reloads 15% faster',
+      text: `Cannon reloads ${pct(1 - UPGRADE.cannon)} faster`,
       levels: 2,
-      fit: (tank) => (tank.cannonPace *= 0.85),
+      fit: (tank) => (tank.cannonPace *= UPGRADE.cannon),
     },
     loader: {
       name: 'Missile loader',
-      text: 'Guided missiles reload 25% faster',
+      text: `Guided missiles reload ${pct(1 - UPGRADE.loader)} faster`,
       levels: 2,
-      fit: (tank) => (tank.spec.load *= 0.75),
+      fit: (tank) => (tank.spec.load *= UPGRADE.loader),
     },
     warhead: {
       name: 'Bigger warhead',
-      text: 'Guided missiles hit 20% harder',
+      text: `Guided missiles hit ${pct(UPGRADE.warhead)} harder`,
       levels: 1,
-      fit: (tank) => (tank.missilePower = 1.2),
+      fit: (tank) => (tank.missilePower = 1 + UPGRADE.warhead),
     },
     radar: {
       name: 'Fast radar',
-      text: 'Radar is ready in 10 s instead of 16',
+      text: `Radar is ready in ${UPGRADE.radar} s instead of ${RADAR.hammer.every}`,
       levels: 1,
-      fit: (tank) => (tank.radarEvery = 10),
+      fit: (tank) => (tank.radarEvery = UPGRADE.radar),
     },
     seeker: {
       name: 'Quick seeker',
       text: 'Anti-air missiles lock twice as fast',
       levels: 1,
-      fit: (tank) => (tank.seeker = 2),
+      fit: (tank) => (tank.seeker = UPGRADE.seeker),
     },
   },
   ghost: {
@@ -83,27 +86,27 @@ export const UPGRADES = {
     smoke,
     quiet: {
       name: 'Quieter tank',
-      text: 'Between 25 and 35 m, enemies take 4 s to detect you, not 2',
+      text: `Between ${STEALTH.near} and ${STEALTH.far} m, enemies take ${UPGRADE.quiet} s to detect you, not ${STEALTH.seconds}`,
       levels: 1,
-      fit: (tank) => (tank.hideFor = 4),
+      fit: (tank) => (tank.hideFor = UPGRADE.quiet),
     },
     rounds: {
       name: 'Heavy rounds',
-      text: 'Machine gun hits 15% harder',
+      text: `Machine gun hits ${pct(UPGRADE.rounds)} harder`,
       levels: 2,
-      fit: (tank) => (tank.gunPower *= 1.15),
+      fit: (tank) => (tank.gunPower *= 1 + UPGRADE.rounds),
     },
     cooling: {
       name: 'Gun cooling',
-      text: 'Machine gun heats up a third slower',
+      text: `Machine gun heats up ${pct(1 - UPGRADE.cooling)} slower`,
       levels: 1,
-      fit: (tank) => (tank.heatRate *= 0.67),
+      fit: (tank) => (tank.heatRate *= UPGRADE.cooling),
     },
     loader: {
       name: 'Missile loader',
-      text: 'Small missiles reload 25% faster',
+      text: `Small missiles reload ${pct(1 - UPGRADE.loader)} faster`,
       levels: 2,
-      fit: (tank) => (tank.spec.load *= 0.75),
+      fit: (tank) => (tank.spec.load *= UPGRADE.loader),
     },
   },
   hawk: {
@@ -111,33 +114,33 @@ export const UPGRADES = {
     repairs,
     rounds: {
       name: 'Heavy rounds',
-      text: 'Gun hits 15% harder',
+      text: `Gun hits ${pct(UPGRADE.rounds)} harder`,
       levels: 2,
-      fit: (heli) => (heli.gunPower *= 1.15),
+      fit: (heli) => (heli.gunPower *= 1 + UPGRADE.rounds),
     },
     rotor: {
       name: 'Stronger engine',
-      text: '10% faster',
+      text: `${pct(UPGRADE.rotor)} faster`,
       levels: 2,
-      fit: (heli) => (heli.topSpeed *= 1.1),
+      fit: (heli) => (heli.topSpeed *= 1 + UPGRADE.rotor),
     },
     laser: {
       name: 'Steady laser',
-      text: 'Laser is ready 40% sooner',
+      text: `Laser is ready ${pct(UPGRADE.laser)} sooner`,
       levels: 1,
-      fit: (heli) => (heli.laserRate = 1 / 0.6),
+      fit: (heli) => (heli.laserRate = 1 / (1 - UPGRADE.laser)),
     },
     flares: {
       name: 'Flare loader',
-      text: 'A new flare every 8 s instead of 13',
+      text: `A new flare every ${UPGRADE.flares} s instead of ${FLARE.every}`,
       levels: 1,
-      fit: (heli) => (heli.flareEvery = 8),
+      fit: (heli) => (heli.flareEvery = UPGRADE.flares),
     },
     medic: {
       name: 'Repair crew',
       text: 'Hovering low by a tank repairs the tank too',
       levels: 1,
-      fit: (heli) => (heli.medic = 14),
+      fit: (heli) => (heli.medic = UPGRADE.medic),
     },
   },
 };
@@ -160,10 +163,10 @@ export const upgradeMethods = {
         missilePower: 1,
         heatRate: 1,
         seeker: 1,
-        topSpeed: 46,
+        topSpeed: HELICOPTER.speed,
         laserRate: 1,
-        flareEvery: 13,
-        radarEvery: unit === this.ghost ? 10 : 16,
+        flareEvery: FLARE.every,
+        radarEvery: RADAR[unit === this.ghost ? 'ghost' : 'hammer'].every,
         selfRepair: 0,
         smokeRepair: 0,
         medic: 0,
@@ -202,8 +205,8 @@ export const upgradeMethods = {
 
   /** Left and right open the cards and move between them, down takes one. On the keyboard the first press opens, the next takes. */
   updateUpgrades(unit, input, dt) {
-    if (unit.hp > 0 && unit.selfRepair && unit.last > 8 && unit.hp < unit.max * 0.6) {
-      unit.hp = Math.min(unit.max * 0.6, unit.hp + unit.selfRepair * dt);
+    if (unit.hp > 0 && unit.selfRepair && unit.last > 8 && unit.hp < unit.max * UPGRADE.repairTo) {
+      unit.hp = Math.min(unit.max * UPGRADE.repairTo, unit.hp + unit.selfRepair * dt);
     }
     if (!unit.offer || unit.hp <= 0) {
       return;

@@ -21,7 +21,7 @@ export const attackMethods = {
         break;
       }
     }
-    const group = { alert: 240, last: { x: at.x, z: at.z } };
+    const group = { alert: 240, last: { x: at.x, z: at.z }, goliath: true };
     for (let i = 0; i < n; i++) {
       const q = world.spot(p.x, p.z, 0, 45);
       const enemy = this.spawn(list[i % list.length], q.x, q.z, group);
@@ -36,7 +36,7 @@ export const attackMethods = {
         'gunship',
         clamp(at.x + Math.cos(a) * 750 + i * 16, -1000, 1000),
         clamp(at.z + Math.sin(a) * 750, -1000, 1000),
-        { alert: 120, last: { x: at.x, z: at.z } },
+        { alert: 120, last: { x: at.x, z: at.z }, goliath: true },
       );
     }
   },

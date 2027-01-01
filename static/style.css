@@ -79,7 +79,7 @@ article.taken:not(.mine) svg, article.taken:not(.mine) .who { color: var(--ink);
 
 /* Pause and results */
 .box { place-content: center; justify-items: center; gap: 1.2rem; background: rgba(var(--deep), .78); text-align: center; }
-[data-state=pause] #pause, [data-state=over] #over { display: grid; }
+[data-state=pause] #pause, [data-state=leave] #leave, [data-state=over] #over { display: grid; }
 .box h2 { font-size: 3rem; letter-spacing: -.03em; }
 .box > p { color: var(--dim); font-size: 1.1rem; }
 .box > p:empty { display: none; }
@@ -108,8 +108,22 @@ article.taken:not(.mine) svg, article.taken:not(.mine) .who { color: var(--ink);
 #pad th, #pad td { text-align: left; padding: .45rem .8rem .45rem 0; border-top: 1px solid var(--line); color: var(--dim); }
 #pad th { border: 0; font-weight: 500; color: var(--ink); }
 #pad td:first-child { font-weight: 500; color: var(--ink); }
-@media (max-width: 1000px) { [data-state=settings] #settings { grid-template-columns: 1fr; align-content: start; gap: 2rem; padding: 1.5rem; } }
-@media (max-height: 760px) { [data-state=settings] #settings { padding: 1.5rem 2.2rem; gap: 2.5rem; } #settings .opt { padding-block: .22rem; } .brief { gap: 1.2rem 2rem; } }
+
+/* All numbers */
+.numbers { display: grid; gap: 2.6rem; max-width: 84rem; min-width: 0; }
+.numbers nav { position: sticky; top: calc(-1 * var(--pad, 3rem)); z-index: 1; display: flex; flex-wrap: wrap; gap: .4rem; padding: .8rem; margin: -.8rem; border-radius: 0 0 14px 14px; background: rgb(var(--deep)); }
+.numbers nav button { font-size: .88rem; padding: .35rem .8rem; border-radius: 99px; color: var(--dim); }
+.numbers nav button:hover { color: var(--ink); }
+.numbers section { display: grid; gap: 1.1rem; min-width: 0; }
+.numbers h3 { font-size: 1.3rem; font-weight: 600; letter-spacing: -.01em; }
+.numbers h3 small { font-size: .9rem; font-weight: 400; color: var(--accent); margin-left: .6rem; }
+.numbers p { color: var(--dim); font-size: .95rem; }
+.numbers .wide { overflow-x: auto; }
+#pad .numbers th, #pad .numbers td { padding: .5rem 1.4rem .5rem 0; vertical-align: top; font-variant-numeric: tabular-nums; }
+#pad .numbers tr > :first-child { width: 15rem; }
+@media (min-width: 1001px) { #settings .lead { position: sticky; top: 0; align-self: start; } }
+@media (max-width: 1000px) { [data-state=settings] #settings { --pad: 1.5rem; grid-template-columns: 1fr; align-content: start; gap: 2rem; padding: 1.5rem; } }
+@media (max-height: 760px) { [data-state=settings] #settings { --pad: 1.5rem; padding: 1.5rem 2.2rem; gap: 2.5rem; } #settings .opt { padding-block: .22rem; } .brief { gap: 1.2rem 2rem; } }
 
 /* Controller diagram */
 #pad svg { width: 100%; height: auto; max-height: 68vh; display: block; }

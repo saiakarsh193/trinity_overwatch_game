@@ -25,6 +25,50 @@ const simple = {
 
 export const buildMissile = () => dress(bake('missile', missileGeo), simple);
 
+let canopy = null;
+let lines = null;
+
+/** Hangs above a crate that is dropped from the air. Its gores are orange and white in turn. */
+export function buildParachute() {
+  if (!canopy) {
+    const TOP = 11.5;
+    canopy = new THREE.SphereGeometry(4.6, 16, 6, 0, Math.PI * 2, 0, 1.25).toNonIndexed();
+    canopy.scale(1, 0.8, 1).translate(0, TOP - 3.7, 0);
+    canopy.computeVertexNormals();
+    const { position } = canopy.attributes;
+    const colors = [];
+    for (let i = 0; i < position.count; i += 3) {
+      const [x, z] = [0, 1, 2].reduce(
+        ([a, b], k) => [a + position.getX(i + k), b + position.getZ(i + k)],
+        [0, 0],
+      );
+      const gore = Math.floor(((Math.atan2(z, x) + Math.PI) / (Math.PI * 2)) * 16 - 1e-6);
+      const color = new THREE.Color(gore % 2 ? '#e9e6dc' : '#d8742a');
+      for (let k = 0; k < 3; k++) {
+        colors.push(color.r, color.g, color.b);
+      }
+    }
+    canopy.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const rim = TOP - 3.7 + 4.6 * 0.8 * Math.cos(1.25);
+    const points = Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2).flatMap((a) => [
+      ...[Math.cos(a) * 0.8, 1.6, Math.sin(a) * 0.8],
+      ...[Math.cos(a) * 4.36, rim, Math.sin(a) * 4.36],
+    ]);
+    lines = new THREE.BufferGeometry();
+    lines.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  }
+  const cloth = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.9,
+    side: THREE.DoubleSide,
+  });
+  const root = new THREE.Group();
+  const dome = new THREE.Mesh(canopy, cloth);
+  dome.castShadow = true;
+  root.add(dome, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: '#d8d4c8' })));
+  return root;
+}
+
 export const buildCrate = () =>
   dress(
     bake('crate', (p) => {

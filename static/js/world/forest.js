@@ -86,6 +86,24 @@ export const forestMethods = {
     return out;
   },
 
+  /** Standing trees under a tank or right in front of it, so they topple ahead of it and not behind. */
+  treesHitBy(tank) {
+    const ahead = tank.speed < 0 ? -3.5 : 3.5;
+    const nose = this.treesNear(
+      tank.x + Math.sin(tank.yaw) * ahead,
+      tank.z + Math.cos(tank.yaw) * ahead,
+      2.6,
+    );
+    return [...new Set([...nose, ...this.treesNear(tank.x, tank.z, 2.6)])];
+  },
+
+  /** Which way a tank knocks a tree: forward and out to the side it stands on, where the driver can see it fall. */
+  knockedBy(tank, tree) {
+    const along = tank.yaw + (tank.speed < 0 ? Math.PI : 0);
+    const side = (tree.x - tank.x) * Math.cos(along) - (tree.z - tank.z) * Math.sin(along);
+    return along + (side < 0 ? -0.85 : 0.85);
+  },
+
   forestAt(x, z) {
     const i = Math.floor((x + HALF) / FC);
     const j = Math.floor((z + HALF) / FC);

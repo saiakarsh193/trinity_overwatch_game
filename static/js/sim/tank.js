@@ -1,13 +1,12 @@
 // Both player tanks: driving, turret, cannon, radar and smoke.
-import { AIR, FLOAT, OUTPOST_RATE, RANGE, SPEED, WADE } from './config.js';
+import { AIR, DRIVE, FLOAT, GUNS, OUTPOST_RATE, RADAR, RANGE, REPAIR, SMOKE, SPEED, WADE } from './config.js';
 import { order } from './escorts.js';
 import { V3, approach, dirOf, flat, turnTo } from './geometry.js';
 import { clamp, lerp, wrap } from '../world/maths.js';
 import { EDGE, RIM } from '../world/world.js';
 
-const SMALL_CLIMB = 0.35; // metres up per metre forward
-const STEEPEST = 1.5; // the same, for the steepest bank a player's tank gets up
-const SLOWEST = 0.32; // share of its speed it always keeps on a climb
+const HULL = { halfWidth: 2.3, halfLength: 3.6 }; // metres, for the railings of bridges
+const LOWEST_GUN = -0.6; // radians, a bit more than a player can look down
 
 /** The hills around the outside of the map. Player tanks can climb them however steep they are. */
 const inOuterHills = (p) => Math.max(Math.abs(p.x), Math.abs(p.z)) > EDGE - 60;
@@ -17,7 +16,7 @@ function onSlope(grade) {
   if (grade < 0) {
     return Math.min(1.2, 1.05 - grade * 1.15);
   }
-  return 1.05 - Math.min(grade, SMALL_CLIMB) * 0.25 - Math.max(0, grade - SMALL_CLIMB) * 1.5;
+  return 1.05 - Math.min(grade, DRIVE.small) * 0.25 - Math.max(0, grade - DRIVE.small) * 1.5;
 }
 
 const keepOnMap = (p) => {
@@ -86,7 +85,7 @@ export const tankMethods = {
     if (input.down.lb && tank.mgCooldown <= 0) {
       this.fireMachineGun(tank);
     }
-    tank.heat = Math.max(0, tank.heat - dt * 0.28);
+    tank.heat = Math.max(0, tank.heat - dt * GUNS.mg.cool);
     tank.loud = Math.max(0, (tank.loud || 0) - dt * 0.4);
     if (tank.airMissiles < AIR.max && (tank.airMissileTimer += dt) > AIR.reload) {
       tank.airMissiles++;
@@ -115,7 +114,7 @@ export const tankMethods = {
       this.hintFinds(tank);
       for (const enemy of this.alive) {
         const distance = flat(enemy, tank);
-        if (distance < 950) {
+        if (distance < RADAR.hammer.range) {
           this.radarHit(enemy, 40);
         }
         if (distance < 420) {
@@ -128,10 +127,10 @@ export const tankMethods = {
   },
 
   fireMachineGun(tank) {
-    tank.heat += 0.055 * this.gunPace;
-    this.spaceShots(tank, 0.1);
+    tank.heat += GUNS.mg.heat * this.gunPace;
+    this.spaceShots(tank, GUNS.mg.every);
     if (tank.heat > 1) {
-      tank.mgCooldown = 1.6;
+      tank.mgCooldown = GUNS.mg.jam;
       tank.heat = 0.4;
     }
     tank.shot = 0;
@@ -139,7 +138,7 @@ export const tankMethods = {
     this.shoot(tank, mgMuzzle, this.gunAimPoint(tank, mgMuzzle, SPEED.mg), {
       kind: 'mg',
       range: RANGE.mg,
-      dmg: 9,
+      dmg: GUNS.mg.dmg,
       v: SPEED.mg,
       spread: 0.007,
     });
@@ -147,16 +146,16 @@ export const tankMethods = {
   },
 
   fireCannon(tank, tip, aimDir) {
-    tank.reload = 2.7 * this.gunPace * tank.cannonPace;
+    tank.reload = GUNS.cannon.every * this.gunPace * tank.cannonPace;
     tank.recoil = 1;
     tank.shot = 0;
     this.shoot(tank, tip, null, {
       kind: 'cannon',
       range: RANGE.cannon,
-      dmg: 230,
+      dmg: GUNS.cannon.dmg,
       v: SPEED.cannon,
       spread: 0.0012,
-      splash: 5,
+      splash: GUNS.cannon.splash,
       dir: aimDir,
     });
     tank.speed -= Math.cos(wrap(tank.gunYaw - tank.yaw)) * 1.2;
@@ -166,13 +165,18 @@ export const tankMethods = {
   /** Turn the turret and raise the gun so the shell lands under the crosshair. */
   aimTurret(tank, muzzle, dt) {
     const spec = tank.spec;
-    const aim = this.gunAimPoint(tank, muzzle, spec.v);
+    let aim = this.gunAimPoint(tank, muzzle, spec.v);
+    if (flat(aim, muzzle) > spec.range) {
+      // too far to reach: point along the line of sight, instead of raising the gun to lob a shell that far
+      const { eye, dir } = this.view(tank);
+      aim = V3(eye.x + dir.x * spec.range, eye.y + dir.y * spec.range, eye.z + dir.z * spec.range);
+    }
     const delta = V3(aim.x - muzzle.x, aim.y - muzzle.y, aim.z - muzzle.z);
     const flatDistance = Math.hypot(delta.x, delta.z);
     const arc = this.arcPitch(flatDistance, delta.y, spec.v);
     tank.gunYaw = turnTo(tank.gunYaw, Math.atan2(delta.x, delta.z), dt * spec.aim);
     tank.gunPitch += clamp(
-      clamp(arc ?? 0.35, -0.22, 0.5) - tank.gunPitch,
+      clamp(arc ?? 0.35, LOWEST_GUN, 0.5) - tank.gunPitch,
       -dt * 0.45 * spec.aim,
       dt * 0.45 * spec.aim,
     );
@@ -193,15 +197,17 @@ export const tankMethods = {
   waterDrag(tank) {
     const depth = -this.surfaceFor(tank, tank.x, tank.z);
     return tank === this.ghost
-      ? lerp(1, 0.75, clamp(depth / FLOAT, 0, 1))
-      : lerp(1, 0.45, clamp(depth / WADE, 0, 1));
+      ? lerp(1, DRIVE.swim, clamp(depth / FLOAT, 0, 1))
+      : lerp(1, DRIVE.wade, clamp(depth / WADE, 0, 1));
   },
 
   /** Can the tank move from where it is to this point: not too deep or too steep? */
   canEnter(tank, x, z) {
     const step = this.surfaceFor(tank, x, z) - this.surfaceFor(tank, tank.x, tank.z);
     const rise = step / (Math.hypot(x - tank.x, z - tank.z) || 1);
-    const climbs = rise <= STEEPEST || inOuterHills(tank) || (step < 3 && this.world.onBridge(x, z));
+    const outOfWater = this.surfaceFor(tank, tank.x, tank.z) < 0.5 && !this.world.onBridge(x, z);
+    const climbs =
+      rise <= DRIVE.steepest || inOuterHills(tank) || outOfWater || (step < 3 && this.world.onBridge(x, z));
     return climbs && !this.tooDeep(tank, x, z);
   },
 
@@ -219,7 +225,7 @@ export const tankMethods = {
       tank.yaw = turnTo(tank.yaw, reversing ? to + Math.PI : to, dt * spec.turn);
       want =
         (reversing ? -spec.back : spec.speed) *
-        (1 + 0.4 * tank.rush) *
+        (1 + DRIVE.rush * tank.rush) *
         push *
         Math.max(0.15, Math.cos(reversing ? wrap(to + Math.PI - tank.yaw) : diff));
     }
@@ -231,11 +237,11 @@ export const tankMethods = {
         8) *
       Math.sign(want || 1);
     want *=
-      (road ? 1.25 : track ? 1.12 : 1) *
+      (road ? DRIVE.road : track ? DRIVE.track : 1) *
       this.mudSlows(road || world.onBridge(tank.x, tank.z)) *
-      lerp(1, 0.68, world.forestAt(tank.x, tank.z)) *
+      lerp(1, DRIVE.forest, world.forestAt(tank.x, tank.z)) *
       this.waterDrag(tank) *
-      Math.max(onSlope(grade), SLOWEST);
+      Math.max(onSlope(grade), DRIVE.slowest);
     tank.speed = approach(
       tank.speed,
       want,
@@ -249,6 +255,9 @@ export const tankMethods = {
     };
     if (world.pushOut(p, 3)) {
       tank.speed *= 1 - dt * 2;
+    }
+    if (world.keepBetweenRails({ x: oldX, z: oldZ }, p, tank.yaw, HULL.halfWidth, HULL.halfLength)) {
+      tank.speed *= 1 - dt * 1.5; // scrapes along the railing
     }
     // the edge of the map stops a tank that drives straight at it, and lets it slide along otherwise
     const over = Math.hypot(p.x - clamp(p.x, -RIM, RIM), p.z - clamp(p.z, -RIM, RIM));
@@ -269,7 +278,9 @@ export const tankMethods = {
       }
       tank.speed *= 0.8;
     }
+    const before = { x: tank.x, z: tank.z };
     this.keepClear(tank);
+    world.keepBetweenRails(before, tank, tank.yaw, HULL.halfWidth, HULL.halfLength); // nor pushed off by others
     if (Math.abs(tank.speed) > 2.2) {
       this.crushTrees(tank);
     }
@@ -285,8 +296,8 @@ export const tankMethods = {
   },
 
   crushTrees(tank) {
-    for (const tree of this.world.treesNear(tank.x, tank.z, 2.6)) {
-      this.emit('tree', { t: tree, dir: tank.yaw + (tank.speed < 0 ? Math.PI : 0) });
+    for (const tree of this.world.treesHitBy(tank)) {
+      this.emit('tree', { t: tree, dir: this.world.knockedBy(tank, tree) });
       tree.up = false;
       tank.speed *= 0.86;
     }
@@ -341,9 +352,9 @@ export const tankMethods = {
       if (onHook) {
         refuseOnHook();
       } else if (tank.smokeTimer <= 0) {
-        tank.smokeTimer = 20;
+        tank.smokeTimer = SMOKE.every;
         tank.hp = Math.min(tank.max, tank.hp + tank.max * tank.smokeRepair);
-        this.smokes.push({ x: tank.x, y: tank.y + 3, z: tank.z, r: 24, life: 10 });
+        this.smokes.push({ x: tank.x, y: tank.y + 3, z: tank.z, r: SMOKE.r, life: SMOKE.life });
         this.emit('smoke', { u: tank });
         for (const missile of this.missiles) {
           if (missile.foe && missile.target === tank) {
@@ -364,7 +375,7 @@ export const tankMethods = {
     tank.slowService = !home;
     if (tank.service && tank.last > 4) {
       const rate = home ? 1 : OUTPOST_RATE;
-      tank.hp = Math.min(tank.max, tank.hp + dt * 40 * rate);
+      tank.hp = Math.min(tank.max, tank.hp + dt * REPAIR.tank * rate);
       if (tank.rack < tank.rackMax) {
         tank.rackTimer += dt * 2 * rate;
       }

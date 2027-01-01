@@ -1,5 +1,5 @@
 // Placing enemies: base garrisons, guarded jamming stations and squads.
-import { FOES, GUARDS, TASKS } from './config.js';
+import { FOES, GUARDS, OUTPOSTS, TASKS } from './config.js';
 import { V3, flat } from './geometry.js';
 
 export const baseMethods = {
@@ -63,7 +63,7 @@ export const baseMethods = {
     sector.core = sector.core.length ? sector.core : TASKS[sector.kind].core.map((t) => put(t, 12, 40));
     const extra = Math.round((TASKS[sector.kind].guard.length + sector.n * 0.45) * this.difficulty.count);
     group.guards = Array.from({ length: extra }, (_, i) =>
-      put(TASKS[sector.kind].guard[i % TASKS[sector.kind].guard.length], 30, 95),
+      put(TASKS[sector.kind].guard[i % TASKS[sector.kind].guard.length], ...OUTPOSTS.baseRing),
     );
     // bases further out shoot missiles down
     for (let i = 0; i < Math.min(2, Math.ceil(sector.n / 2)); i++) {
@@ -100,6 +100,48 @@ export const baseMethods = {
         this.lightGuard(),
         sector.n ? ['apc', 'tank', 'technical'] : ['technical', 'apc'],
       );
+    }
+  },
+
+  /** Troops outside the bases with a flag. Call last, so they fill the gaps between everything else. */
+  addOutposts() {
+    for (const site of this.world.bases.slice(this.tasks.length)) {
+      this.garrison(site);
+    }
+    const pickets = Math.round(OUTPOSTS.pickets * this.difficulty.count);
+    for (const sector of this.tasks) {
+      for (let i = 0; i < pickets; i++) {
+        this.addPicket(sector);
+      }
+    }
+  },
+
+  /** A base that has no flag in this match still has soldiers: an anti-air gun with guards around it. */
+  garrison(site) {
+    const p = this.world.spot(site.x, site.z, 12, 40, this.rnd);
+    const group = { alert: 0, home: p };
+    group.stations = [this.spawn('aaa', p.x, p.z, group)];
+    const { garrison } = OUTPOSTS;
+    this.postGuards(group, p, Math.round(garrison.length * this.difficulty.count), garrison);
+  },
+
+  /** A small post on an empty tile of a sector, if it still has one. */
+  addPicket(sector) {
+    const { apart, fromHome, picket } = OUTPOSTS;
+    const lonely = (p, metres) => this.foes.every((e) => flat(e, p) > metres);
+    const empty = sector.area.tiles.filter((t) => flat(t, this.world.hq) > fromHome && lonely(t, apart));
+    if (!empty.length) {
+      return;
+    }
+    const tile = empty[Math.floor(this.rnd() * empty.length)];
+    const p = this.world.spot(tile.x, tile.z, 0, 70, this.rnd);
+    if (this.sectorAt(p) !== sector || !lonely(p, apart / 2)) {
+      return; // no open ground on this tile
+    }
+    const group = { alert: 0, home: p };
+    for (const type of picket) {
+      const at = this.world.spot(p.x, p.z, 6, 24, this.rnd);
+      this.spawn(type, at.x, at.z, group);
     }
   },
 

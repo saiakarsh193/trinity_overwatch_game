@@ -3,9 +3,6 @@
 import { AIR, CAPTURE, FLARES, ZONE } from './config.js';
 import { V3, flat } from './geometry.js';
 
-/** A lost flag slips back down this much slower than it went up. */
-const SLIP = 0.6;
-
 export const flagMethods = {
   /** Put up the enemy flag near the middle of a base. */
   plantFlag(sector) {
@@ -74,7 +71,7 @@ export const flagMethods = {
       flag.state = 'rising';
       this.raiseFlag(sector, dt);
     } else {
-      flag.raised = Math.max(0, flag.raised - (dt / flag.seconds) * SLIP);
+      flag.raised = Math.max(0, flag.raised - (dt / flag.seconds) * CAPTURE.slip);
       flag.state = flag.raised > 0 ? 'slipping' : 'enemy';
     }
   },

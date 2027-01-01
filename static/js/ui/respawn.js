@@ -76,7 +76,7 @@ export const respawnMethods = {
       game.boss
         ? game.boss.wards < 3
           ? 'You return when Goliath is down to half health'
-          : 'Your team has to finish Goliath'
+          : 'Your team has to finish Goliath and its convoy'
         : 'You return when your team captures a flag or wins a side job',
       width / 2,
       y + em * 3.2,

@@ -49,12 +49,7 @@ export class World {
     this.fillHeights();
     this.buildRoads();
     this.addFeatures();
-    for (const b of this.bridges) {
-      b.ends = [-1, 1].map(
-        (s) =>
-          this.heightAt(b.x + b.sin * s * (b.len / 2 + RAMP), b.z + b.cos * s * (b.len / 2 + RAMP)) - 0.1,
-      );
-    }
+    this.bridges.forEach((b) => this.seatBridge(b));
     this.plantForest();
     this.buildNav();
   }
@@ -232,20 +227,36 @@ export class World {
       if (Math.abs(side) > b.hw) {
         continue;
       }
-      const past = Math.abs(along) - b.len / 2;
-      if (past < 0) {
-        h = Math.max(h, b.y);
-      } else if (past < RAMP) {
-        h = Math.max(h, lerp(b.y, b.ends[along > 0 ? 1 : 0], past / RAMP));
-      }
+      h = Math.max(h, this.deckHeight(b, along));
     }
     return h;
   }
 
-  /** Up direction of the ground, written into out = { x, y, z }. */
+  /** Height of a bridge at this distance from its middle: the deck, then the ramps. */
+  deckHeight(b, along) {
+    const past = Math.abs(along) - b.len / 2;
+    if (past < 0) {
+      return b.y;
+    }
+    return past < RAMP ? lerp(b.y, b.ends[along > 0 ? 1 : 0], past / RAMP) : -Infinity;
+  }
+
+  /** Up direction of the ground, written into out = { x, y, z }. On a bridge that is the deck, not the drop beside it. */
   normalAt(x, z, out, d = 3) {
-    const a = this.groundAt(x - d, z) - this.groundAt(x + d, z);
-    const c = this.groundAt(x, z - d) - this.groundAt(x, z + d);
+    const on = this.bridgeUnder({ x, z });
+    if (on && this.deckHeight(on.bridge, on.along) > this.heightAt(x, z)) {
+      const { bridge: b, along } = on;
+      const ahead = this.bridgePoint(b, along + d, 0);
+      const behind = this.bridgePoint(b, along - d, 0);
+      const fall = this.groundAt(behind.x, behind.z) - this.groundAt(ahead.x, ahead.z);
+      const l = Math.hypot(fall, 2 * d);
+      out.x = (fall / l) * b.sin;
+      out.y = (2 * d) / l;
+      out.z = (fall / l) * b.cos;
+      return out;
+    }
+    const a = this.heightAt(x - d, z) - this.heightAt(x + d, z);
+    const c = this.heightAt(x, z - d) - this.heightAt(x, z + d);
     const l = Math.hypot(a, 2 * d, c);
     out.x = a / l;
     out.y = (2 * d) / l;

@@ -1,6 +1,6 @@
 // HUD: messages and warnings.
 import { WEATHER } from '../sim/config.js';
-import { flat } from '../sim/geometry.js';
+import { flaresWork, flat } from '../sim/geometry.js';
 import { RIM } from '../world/world.js';
 import { FOE, INK, PAL, PLATE, WARN } from './colors.js';
 
@@ -75,8 +75,11 @@ export const messageMethods = {
       this.sign('Edge of the battlefield. Turn back', width / 2, y + em * 4, em * 2.1, INK);
     }
     if (kind === 'hawk') {
-      if (game.missiles.some((m) => m.foe && m.target === unit)) {
-        say(`Missile inbound. Flares ${key.b}`);
+      const inbound = game.missiles.filter((m) => m.foe && m.target === unit);
+      if (inbound.some((m) => flaresWork(m, unit))) {
+        this.sign(`Flares now ${key.b}`, width / 2, y, em * 2.6, PAL);
+      } else if (inbound.length) {
+        say('Missile inbound. Get ready');
       } else if (game.time - (unit.painted ?? -9) < 0.5) {
         say('SAM locking on. Hide or leave the sector', WARN);
       } else if (game.weather.charge > 0.2) {

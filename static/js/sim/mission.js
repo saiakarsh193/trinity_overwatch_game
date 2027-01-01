@@ -1,6 +1,6 @@
 // Mission flow: sectors, artillery, and calling in the boss.
-import { GOLIATH_GUARDS, TWISTS } from './config.js';
-import { V3, dist } from './geometry.js';
+import { GOLIATH_CONVOY, GOLIATH_GUARDS, TWISTS } from './config.js';
+import { V3, dist, flat } from './geometry.js';
 
 export const missionMethods = {
   updateSupport(dt) {
@@ -86,17 +86,45 @@ export const missionMethods = {
     this.updateWave(dt);
     this.updateGoliathTimer(dt);
     if (this.boss && this.boss.hp <= 0) {
-      return this.endMatch(true, 'Goliath destroyed');
+      this.huntConvoy(dt);
     }
     this.updateSideJob(dt);
   },
 
-  /** The boss and its guards set out from just outside the home sector. */
+  /** Goliath is gone, but the match is only won once everything that came with it is destroyed too. */
+  huntConvoy(dt) {
+    const left = this.alive.filter((e) => e.group.goliath && e.hp > 0);
+    if (!left.length) {
+      this.remnant = null;
+      this.endMatch(true, 'Goliath and its convoy destroyed');
+      return;
+    }
+    const { hq } = this.world;
+    if (!this.remnant) {
+      this.remnant = { left: 0, x: 0, z: 0, timer: 0 };
+      this.siege = null;
+      this.emit('perk');
+      this.note(`Goliath destroyed. Now finish its convoy, ${left.length} left`, 'both', 'good');
+    }
+    const { remnant } = this;
+    const next = left.sort((a, b) => flat(a, hq) - flat(b, hq))[0];
+    Object.assign(remnant, { left: left.length, x: next.x, y: next.y, z: next.z });
+    if ((remnant.timer -= dt) <= 0) {
+      remnant.timer = 2;
+      for (const enemy of left) {
+        this.radarHit(enemy, 12); // nobody has to search the whole map for the last one
+        enemy.group.alert = Math.max(enemy.group.alert, 30);
+        enemy.group.last = { x: hq.x, z: hq.z }; // they go on to home base
+      }
+    }
+  },
+
+  /** The boss and its convoy set out from outside the home sector. */
   bringGoliath() {
     const world = this.world;
     const hq = world.hq;
     const start = this.goliathStart();
-    this.boss = this.spawn('goliath', start.x, start.z, { alert: 99999 });
+    this.boss = this.spawn('goliath', start.x, start.z, { alert: 99999, goliath: true });
     this.boss.yaw = Math.atan2(hq.x - start.x, hq.z - start.z);
     this.boss.y = world.groundAt(start.x, start.z);
     this.reportContact(this.boss, 'eye', 0);
@@ -104,8 +132,15 @@ export const missionMethods = {
       alert: 999,
       last: hq,
       escort: this.boss,
+      goliath: true,
     });
+    const convoy = { alert: 9999, last: hq, escort: this.boss, goliath: true };
+    for (const { type, side, back } of GOLIATH_CONVOY.units) {
+      const p = world.spot(start.x, start.z, 25, 60);
+      const enemy = this.spawn(type, p.x, p.z, convoy);
+      Object.assign(enemy, { drive: GOLIATH_CONVOY.speed, slot: { side, back } });
+    }
     this.emit('boss');
-    this.note('Goliath is near home. Fire missiles in salvos', 'both', 'alert');
+    this.note('Goliath is coming. Destroy its jammers first', 'both', 'alert');
   },
 };

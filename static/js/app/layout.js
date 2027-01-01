@@ -78,5 +78,6 @@ export function arrangePanes() {
   }
 }
 
-/** The scene behind the current screen: settings can sit over the lobby or a paused match. */
-export const visibleScreen = () => (app.screen === 'settings' ? app.settingsFrom : app.screen);
+/** The scene behind the current screen: settings can sit over the lobby or a paused match, the question before leaving over the latter. */
+export const visibleScreen = () =>
+  app.screen === 'settings' ? app.settingsFrom : app.screen === 'leave' ? 'pause' : app.screen;

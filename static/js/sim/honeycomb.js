@@ -15,7 +15,8 @@ const SIDES = [
   [1, -1],
 ];
 
-const keyOf = (q, r) => `${q},${r}`;
+/** One number per tile: this runs for every vehicle on every step. */
+const keyOf = (q, r) => (q + 512) * 1024 + r + 512;
 
 const corner = (tile, i) => {
   const angle = (i * Math.PI) / 3;

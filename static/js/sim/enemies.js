@@ -1,4 +1,5 @@
 // Enemy behaviour: spotting players, driving, flying and shooting.
+import { NOTICE, WAVE } from './config.js';
 import { V3, approach, dirOf, dist, flat, sub, turnTo } from './geometry.js';
 import { clamp, wrap } from '../world/maths.js';
 
@@ -7,6 +8,9 @@ const SHALLOW = 0.6;
 
 /** Metres between two vehicles that pass each other on a bridge. */
 const PASSING = 4.4;
+
+/** Vehicles further apart than this, in metres, cannot be in each other's way. */
+const NEAR = 30;
 
 export const enemyMethods = {
   updateEnemy(enemy, dt) {
@@ -27,7 +31,7 @@ export const enemyMethods = {
     if (spec.air) {
       return this.flyEnemy(enemy, dt);
     }
-    if (spec.speed) {
+    if (spec.speed || enemy.drive) {
       this.driveEnemy(enemy, dt);
     }
     const target = enemy.target;
@@ -66,14 +70,15 @@ export const enemyMethods = {
       const quiet =
         unit === this.hawk
           ? unit.alt < 14
-            ? 0.55
+            ? NOTICE.low
             : unit.alt > 60
-              ? 1.15
-              : 0.9
+              ? NOTICE.high
+              : NOTICE.middle
           : Math.abs(unit.speed) < 1
-            ? 0.65
-            : 0.85;
-      const r = spec.see * this.enemySight() * (awake ? 1.15 : quiet) * (unit.loud > 0 ? 1.25 : 1);
+            ? NOTICE.parked
+            : NOTICE.moving;
+      const r =
+        spec.see * this.enemySight() * (awake ? NOTICE.awake : quiet) * (unit.loud > 0 ? NOTICE.loud : 1);
       if (
         distance > r ||
         !this.world.sees(eye, V3(unit.x, unit.y + unit.h + 1, unit.z), 40) ||
@@ -135,7 +140,10 @@ export const enemyMethods = {
     const onGuard = this.onGuard(enemy);
     let goal = null;
     let stop = 6;
-    if (group.convoy) {
+    if (group.wave && target && spec.gun.kind !== 'cannon' && flat(enemy, target) < WAVE.hunt) {
+      goal = target; // the fast ones of an attack wave go for the players
+      stop = spec.gun.range * (0.4 + ((enemy.id * 0.37) % 1) * 0.35);
+    } else if (group.convoy) {
       goal = group.convoy;
       stop = 25;
     } else if (onGuard) {
@@ -145,10 +153,12 @@ export const enemyMethods = {
       goal = target;
       stop = spec.gun.range * (0.55 + ((enemy.id * 0.37) % 1) * 0.3);
     } else if (group.escort?.hp > 0) {
-      const boss = group.escort; // keep just ahead of Goliath
-      goal = { x: boss.x + Math.sin(boss.yaw) * 60, z: boss.z + Math.cos(boss.yaw) * 60 };
-      stop = 35;
-    } else if (group.alert > 0 && group.last && spec.gun) {
+      const boss = group.escort; // the guards keep just ahead of Goliath, the rest of its convoy beside and behind it
+      const { side, back } = enemy.slot || { side: 0, back: -60 };
+      const [sin, cos] = [Math.sin(boss.yaw), Math.cos(boss.yaw)];
+      goal = { x: boss.x - sin * back + cos * side, z: boss.z - cos * back - sin * side };
+      stop = enemy.slot ? 12 : 35;
+    } else if (group.alert > 0 && group.last && (spec.gun || enemy.drive)) {
       goal = group.last;
       stop = group.last.search ? 15 : 60;
     } else if (group.patrol) {
@@ -193,9 +203,10 @@ export const enemyMethods = {
         const to = Math.atan2(next.x - enemy.x, next.z - enemy.z) + this.dodge(enemy, dt);
         const off = Math.abs(wrap(to - enemy.yaw));
         enemy.yaw = turnTo(enemy.yaw, to, dt * 1.5);
+        const top = enemy.drive || spec.speed;
         const cruise = group.pace
-          ? Math.min(spec.speed, group.pace)
-          : spec.speed * (group.convoy ? 0.75 : group.alert > 0 && !onGuard ? 1 : 0.5);
+          ? Math.min(top, group.pace)
+          : top * (group.convoy ? 0.75 : group.alert > 0 && !onGuard ? 1 : 0.5);
         wantSpeed = cruise * (off > 0.9 ? 0.15 : 1);
       }
     } else {
@@ -204,7 +215,8 @@ export const enemyMethods = {
     const from = { x: enemy.x, z: enemy.z };
     const onBridge = !!world.bridgeUnder(enemy);
     for (const other of this.alive) {
-      if (other !== enemy && !other.spec.air) {
+      const near = Math.abs(other.x - enemy.x) < NEAR && Math.abs(other.z - enemy.z) < NEAR;
+      if (near && other !== enemy && !other.spec.air) {
         const distance = flat(enemy, other);
         const r = onBridge ? PASSING : enemy.r + other.r + 1; // two lanes on a bridge
         if (distance < r + 6 && distance > 0.01) {
@@ -304,7 +316,9 @@ export const enemyMethods = {
     ) {
       return;
     }
-    const slow = enemy.foe ? this.difficulty.rate * this.supplyFactor(enemy) : 1;
+    const slow = enemy.foe
+      ? this.difficulty.rate * this.supplyFactor(enemy) * (enemy.group.wave ? WAVE.fire : 1)
+      : 1;
     if (weapon.burst) {
       mount.burst = (mount.burst || 0) + 1;
       mount.cooldown = weapon.every * slow;
@@ -377,13 +391,13 @@ export const enemyMethods = {
     if (seen) {
       enemy.gunYaw = turnTo(enemy.gunYaw, Math.atan2(target.x - enemy.x, target.z - enemy.z), dt * 0.6);
     }
-    if (!seen || distance > gun.range || distance < 130 || enemy.cooldown > 0) {
+    if (!seen || distance > gun.range || distance < gun.near || enemy.cooldown > 0) {
       return;
     }
     enemy.cooldown =
       gun.every * this.difficulty.rate * this.supplyFactor(enemy) * (0.8 + Math.random() * 0.5);
     enemy.fired = 0;
-    const flightTime = 3.6;
+    const flightTime = gun.flight;
     const lead = 0.55;
     this.emit('fire', {
       by: enemy,
@@ -391,12 +405,12 @@ export const enemyMethods = {
       p: V3(enemy.x + Math.sin(enemy.gunYaw) * 6, enemy.y + 7, enemy.z + Math.cos(enemy.gunYaw) * 6),
       d: dirOf(enemy.gunYaw, 0.85),
     });
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < gun.shells; i++) {
       this.strikes.push({
         x: target.x + target.vx * flightTime * lead + (Math.random() - 0.5) * 34 * this.difficulty.aim,
         z: target.z + target.vz * flightTime * lead + (Math.random() - 0.5) * 34 * this.difficulty.aim,
         t: flightTime + i * 0.5,
-        r: 12,
+        r: gun.splash,
         dmg: gun.dmg * this.difficulty.dmg,
       });
     }

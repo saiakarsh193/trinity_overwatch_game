@@ -2,6 +2,7 @@
 import { clamp } from '../world/maths.js';
 import { DIM, FOE, FUSED, INK, LASER, PAL, RADAR, WARN } from './colors.js';
 import { rangeKinds } from './ranges.js';
+import { DROP } from '../sim/config.js';
 
 /** One row: how to draw the sample, then its name. A row with one entry is a heading. */
 function rowsFor(hud, kind, em) {
@@ -39,6 +40,7 @@ function rowsFor(hud, kind, em) {
     [enemy('gunship'), 'Gunship'],
     [enemy('goliath'), 'Goliath'],
     [task('chevrons', FOE), 'Attack wave'],
+    [(x, y) => hud.missileMark(x, y, -0.8, FOE, em * 0.9), 'SAM missile'],
     ['How sure we are'],
     [enemy('', FOE), 'Seen'],
     [enemy('', FUSED), 'Seen by both sides'],
@@ -48,6 +50,7 @@ function rowsFor(hud, kind, em) {
     [task('person', WARN), 'Side job'],
     [task('truck', WARN), 'Supply trucks'],
     [task('crate', WARN), 'Supply crate'],
+    [(x, y) => hud.dropIcon(x, y, em * 0.75, { life: DROP.lasts * 0.7 }), 'Supply drop'],
     [task('pin', PAL), 'Marked spot'],
     ['Ranges'],
     ...rangeKinds(kind).map(({ name, color, dash, fill }) => [

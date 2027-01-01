@@ -1,10 +1,9 @@
 // The ping wheel: hold D-pad down (or G), pick a call with the aim stick, let go to send it to the team.
+import { PING_LASTS } from './config.js';
 import { V3 } from './geometry.js';
 
 /** A press shorter than this is a tap: it marks what the player is looking at. */
 const HOLD = 0.25;
-
-const LASTS = 15;
 
 /** Four calls, clockwise from the top. say: the message the others get. at: where the marker goes. */
 export const CALLS = [
@@ -78,7 +77,7 @@ export const pingMethods = {
       call,
       follow,
       p: V3(spot.x, spot.y ?? Math.max(0, this.world.groundAt(spot.x, spot.z)), spot.z),
-      life: LASTS,
+      life: PING_LASTS,
     });
     this.emit('ping', { u: unit });
     for (const mate of this.units) {

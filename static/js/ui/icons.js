@@ -1,5 +1,6 @@
 // HUD: every icon. Bases are round badges with a flag, enemies are diamonds with a plain solid symbol. Blue is ours, red is theirs.
 import { FIND, FOE, FONT, INK, PAL, TAU, WARN } from './colors.js';
+import { DROP } from '../sim/config.js';
 
 const DARK = '#0c1216';
 const PANEL = 'rgba(12,18,22,.88)';
@@ -32,6 +33,8 @@ const SHAPES = {
   tower:
     'M0-3.4L4.8 9H2.5L0 2.4L-2.5 9H-4.8ZM-1.7-6A1.7 1.7 0 1 0 1.7-6A1.7 1.7 0 1 0-1.7-6ZM-3.8-9.6C-5.6-7.6-5.6-4.6-3.8-2.6L-5.2-1.4C-8-4.4-8-7.8-5.2-10.8ZM3.8-9.6C5.6-7.6 5.6-4.6 3.8-2.6L5.2-1.4C8-4.4 8-7.8 5.2-10.8Z',
   down: 'M0 8.5L-7.4 0H-3.1V-8.5H3.1V0H7.4Z',
+  parachute:
+    'M-9-1.8A9 7.6 0 0 1 9-1.8Q6.7-3.8 4.5-1.8Q2.2-3.8 0-1.8Q-2.2-3.8-4.5-1.8Q-6.7-3.8-9-1.8ZM-8.4-.7L-7-1L-1.8 4.2H-3.4ZM8.4-.7L7-1L1.8 4.2H3.4ZM-3.4 4.6H3.4V9.6H-3.4Z',
   crate: 'M-7.5-6.5H7.5V-2.4H-7.5ZM-6.5-1.2H-1.2V7H-6.5ZM1.2-1.2H6.5V7H1.2Z',
   tankHull: 'M-5.4-6.6L-3.8-8.4H3.8L5.4-6.6V8.6H-5.4Z',
   tankTurret: 'M-.9-13H.9V-3.6H2.7L3.6-1.6V3L2.2 4.9H-2.2L-3.6 3V-1.6L-2.7-3.6H-.9Z',
@@ -179,6 +182,18 @@ export const iconMethods = {
   taskIcon(name, x, y, em, color) {
     this.plate('round', x, y, em * 1.35, PANEL, color);
     this.symbol(name, x, y, em * 0.88, color);
+  },
+
+  /** A crate on a parachute. Once landed, the ring round it runs down with its time. */
+  dropIcon(x, y, em, crate) {
+    const r = em * 1.9;
+    this.plate('round', x, y, r, WARN, DARK, 1);
+    this.symbol('parachute', x, y, r * 0.74, DARK);
+    if (crate.chute) {
+      this.pulse(x, y, r * 1.1, WARN);
+    } else {
+      this.ink(WARN, 2, () => this.arc(x, y, r * 1.28, -TAU / 4, (crate.life / DROP.lasts - 0.25) * TAU));
+    }
   },
 
   findIcon(x, y, em, found) {

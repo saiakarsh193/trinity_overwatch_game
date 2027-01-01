@@ -1,13 +1,17 @@
 // The settings and help screen.
 import { diagram } from './controller-diagram.js';
 import { KEYS, TABS, brief } from './help-text.js';
+import { numbersPage } from './numbers.js';
 
 const $ = (id) => document.getElementById(id);
 
+/** Pages of text, which the aim stick scrolls. The others are controller diagrams, where the stick shows itself moving. */
+const READING = new Set(['win', 'keys', 'numbers']);
+
 export class Settings {
-  /** rows: [{ name, get, step }]. done: called when the screen closes. */
-  constructor(rows, click, done) {
-    Object.assign(this, { rows, click, done, row: 0, tab: 'win', kind: 'xbox' });
+  /** rows: [{ name, get, step }]. done: called when the screen closes. difficulty: returns the chosen difficulty. */
+  constructor(rows, click, done, difficulty) {
+    Object.assign(this, { rows, click, done, difficulty, row: 0, tab: 'win', kind: 'xbox' });
     $('settingsBack').onclick = done;
   }
 
@@ -37,21 +41,41 @@ export class Settings {
         b.className = k === this.tab ? 'on' : '';
         b.setAttribute('aria-pressed', k === this.tab);
         b.onclick = () => {
-          this.tab = k;
-          this.click();
-          this.render();
+          this.showTab(k);
         };
         return b;
       }),
     );
-    $('pad').innerHTML =
-      this.tab === 'win'
-        ? brief()
-        : this.tab === 'keys'
-          ? `<table>${KEYS.map((r, i) => `<tr>${r.map((c) => (i ? `<td>${c}</td>` : `<th>${c}</th>`)).join('')}</tr>`).join('')}</table>`
-          : diagram(TABS[this.tab][1], this.kind, this.known);
+    $('pad').innerHTML = this.page();
+    for (const link of $('pad').querySelectorAll('[data-jump]')) {
+      const part = $('pad').querySelector(`[data-part="${link.dataset.jump}"]`);
+      link.onclick = () => {
+        const bar = link.parentElement.offsetHeight; // stays at the top of the screen
+        $('settings').scrollTop += part.getBoundingClientRect().top - bar - 20;
+      };
+    }
     this.parts = [...$('pad').querySelectorAll('[data-b]')];
     this.knobs = Object.fromEntries([...$('pad').querySelectorAll('[data-s]')].map((e) => [e.dataset.s, e]));
+  }
+
+  page() {
+    if (this.tab === 'win') {
+      return brief();
+    }
+    if (this.tab === 'numbers') {
+      return numbersPage(this.difficulty());
+    }
+    if (this.tab === 'keys') {
+      return `<table>${KEYS.map((r, i) => `<tr>${r.map((c) => (i ? `<td>${c}</td>` : `<th>${c}</th>`)).join('')}</tr>`).join('')}</table>`;
+    }
+    return diagram(TABS[this.tab][1], this.kind, this.known);
+  }
+
+  showTab(tab) {
+    this.tab = tab;
+    this.click();
+    this.render();
+    $('settings').scrollTop = 0;
   }
 
   change(i, d) {
@@ -67,10 +91,10 @@ export class Settings {
     const tilt = { ls: [0, 0], rs: [0, 0] };
     const tabs = Object.keys(TABS);
     for (const [id, d] of devices) {
+      if (READING.has(this.tab) && d.aim[1]) {
+        $('settings').scrollTop += d.aim[1] * (this.tab === 'numbers' ? 26 : 14);
+      }
       if (d.pad) {
-        if (this.tab === 'win') {
-          $('settings').scrollTop += d.aim[1] * 14; // the diagrams use the stick to show it moving
-        }
         const kind = /054c|sony|dualsense|dualshock|playstation/i.test(d.pad.id) ? 'sony' : 'xbox';
         if (
           (kind !== this.kind || !this.known) &&
@@ -113,9 +137,7 @@ export class Settings {
         this.change(this.row, h.lr ? 1 : -1);
       }
       if (h.lb || h.rb) {
-        this.tab = tabs[(tabs.indexOf(this.tab) + (h.rb ? 1 : tabs.length - 1)) % tabs.length];
-        this.click();
-        this.render();
+        this.showTab(tabs[(tabs.indexOf(this.tab) + (h.rb ? 1 : tabs.length - 1)) % tabs.length]);
       }
     }
     for (const p of this.parts) {
@@ -125,7 +147,9 @@ export class Settings {
       this.knobs[k].setAttribute('transform', `translate(${tilt[k][0] * 11} ${tilt[k][1] * 11})`);
     }
     const text = !this.parts.length
-      ? ''
+      ? this.tab === 'numbers'
+        ? 'Right stick, arrow keys or mouse wheel scrolls'
+        : ''
       : pads.length
         ? `${pads.length === 1 ? 'Controller' : 'Controllers'} ${pads.join(', ').replace(/, (\d+)$/, ' and $1')} connected. Press anything to see it light up`
         : 'No controller found. Connect one and press any button';

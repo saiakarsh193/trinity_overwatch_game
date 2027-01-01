@@ -4,7 +4,15 @@ import { buildBattlefield } from './app/battlefield.js';
 import { resize } from './app/layout.js';
 import { showLobby, swapSeats } from './app/lobby.js';
 import { frame, keepHosting, tick } from './app/loop.js';
-import { backToLobby, pauseMatch, openSharedMap, resumeMatch, startMatch } from './app/match.js';
+import {
+  askToLeave,
+  backToLobby,
+  cancelLeave,
+  openSharedMap,
+  pauseMatch,
+  resumeMatch,
+  startMatch,
+} from './app/match.js';
 import { returnToRoom } from './app/online.js';
 import { setUpOnlineMenu } from './app/online-menu.js';
 import { applyOptions, openSettings } from './app/options.js';
@@ -34,7 +42,9 @@ $('resume').onclick = () => (app.online ? app.online.resume() : resumeMatch());
 $('pauseMap').onclick = () => openSharedMap(app.chooser || app.seats[0].id);
 $('pauseSettings').onclick = () =>
   openSettings(viewer() || app.seats.find((s) => s.id === app.chooser)?.role);
-$('quit').onclick = backToLobby;
+$('quit').onclick = askToLeave;
+$('leaveNo').onclick = cancelLeave;
+$('leaveYes').onclick = backToLobby;
 
 // Results
 $('again').onclick = () => {

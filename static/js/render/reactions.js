@@ -37,6 +37,7 @@ export const reactionMethods = {
       this.wreck(event.e);
     } else if (event.type === 'tree') {
       this.land.fell(event.t, event.dir);
+      fx.smoke(event.t.x, event.t.y + 0.6, event.t.z, 4, 1.8, '#9a8a6c', 1, 0.9, 0.4);
     } else if (event.type === 'launch' || event.type === 'samLaunch') {
       fx.smoke(event.p.x, event.p.y, event.p.z, 16, 6, '#d6d2c8', 2.6, 2.6, 0.6);
       fx.flash(event.p.x, event.p.y, event.p.z, 900);

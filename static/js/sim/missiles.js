@@ -1,5 +1,5 @@
 // Guided missiles: laser-guided, anti-air and enemy SAMs.
-import { AIR, RANGE } from './config.js';
+import { AIR, GUIDED, RANGE, SAM } from './config.js';
 import { V3, dirOf, dist, flat, len, sub } from './geometry.js';
 import { clamp, lerp } from '../world/maths.js';
 
@@ -98,7 +98,7 @@ export const missileMethods = {
       lost: 0,
       id: this.id++,
       guided: true,
-      dmg: 1050 * tank.missilePower,
+      dmg: GUIDED.dmg * tank.missilePower,
       from: tank,
       start: { x: tank.x, z: tank.z },
     });
@@ -215,14 +215,14 @@ export const missileMethods = {
         missile.target = null; // it gives up at its sector's border
       } else if (!world.sees(missile, target, 80)) {
         missile.lost += dt;
-        if (missile.lost > 0.5) {
+        if (missile.lost > (missile.air ? 0.5 : SAM.memory)) {
           missile.target = null;
         }
       }
     } else if (missile.fool) {
       missile.goal = missile.fool;
     }
-    const turn = missile.air ? (missile.age < 0.2 ? 0.4 : 3.4) : missile.age < 0.5 ? 0.3 : 1.75;
+    const turn = missile.air ? (missile.age < 0.2 ? 0.4 : 3.4) : missile.age < 0.5 ? 0.3 : SAM.turn;
     return { steerTo: missile.goal, turn };
   },
 
@@ -308,7 +308,7 @@ export const missileMethods = {
     const world = this.world;
     const armed = missile.age > (missile.air ? 0.1 : (missile.arm ?? 0.3));
     const list = missile.foe
-      ? this.units.filter((u) => u.hp > 0)
+      ? this.units.filter((u) => u.hp > 0 && !(missile.fooled && u === this.hawk))
       : missile.air
         ? this.alive.filter((e) => e.spec.air && e.hp > 0)
         : this.alive;
@@ -341,7 +341,7 @@ export const missileMethods = {
         if (missile.fused) {
           this.stats.fused++;
         }
-        this.hurt(hit, missile.dmg * (missile.fused ? 1.5 : 1), missile.from, missile);
+        this.hurt(hit, missile.dmg * (missile.fused ? GUIDED.fused : 1), missile.from, missile);
         for (const enemy of this.alive) {
           if (enemy !== hit && enemy.spec.air && enemy.hp > 0 && dist(enemy, missile) < 14) {
             this.hurt(enemy, missile.dmg * 0.4, missile.from, missile);
@@ -360,7 +360,7 @@ export const missileMethods = {
       return;
     }
     const p = V3(missile.x, missile.y, missile.z);
-    const bonus = missile.fused ? 1.5 : 1;
+    const bonus = missile.fused ? GUIDED.fused : 1;
     this.emit('blast', { p, r: 10, big: true });
     if (hit) {
       this.stats.hits++;
@@ -372,11 +372,16 @@ export const missileMethods = {
     for (const enemy of this.alive) {
       if (enemy !== hit) {
         const distance = dist(p, V3(enemy.x, enemy.y + enemy.h, enemy.z)) - enemy.r;
-        if (distance < 13) {
+        if (distance < GUIDED.splash) {
           if (!hit) {
             this.stats.hits++;
           }
-          this.hurt(enemy, missile.dmg * 0.6 * (1 - Math.max(0, distance) / 13), missile.from, missile);
+          this.hurt(
+            enemy,
+            missile.dmg * GUIDED.near * (1 - Math.max(0, distance) / GUIDED.splash),
+            missile.from,
+            missile,
+          );
         }
       }
     }

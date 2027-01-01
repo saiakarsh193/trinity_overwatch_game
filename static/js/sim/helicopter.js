@@ -1,6 +1,17 @@
 // The helicopter: flight, gun, small missiles, flares and rearming.
-import { CEILING, FLARES, OUTPOST_RATE, RANGE, SMALL_MISSILE, SPEED } from './config.js';
-import { V3, approach, dist, flat } from './geometry.js';
+import {
+  CEILING,
+  FLARE,
+  FLARES,
+  GUNS,
+  HELICOPTER,
+  OUTPOST_RATE,
+  RANGE,
+  REPAIR,
+  SMALL_MISSILE,
+  SPEED,
+} from './config.js';
+import { V3, approach, flat, secondsToHit } from './geometry.js';
 import { clamp, lerp, wrap } from '../world/maths.js';
 import { RIM } from '../world/world.js';
 
@@ -64,7 +75,7 @@ export const helicopterMethods = {
     this.fireSmallMissile(heli, from, aim, null);
   },
 
-  /** Flares draw off every missile in range. */
+  /** Flares draw off missiles that are about to hit, most of the time. Too early or too late, and they are wasted. */
   updateFlares(heli, dt, input) {
     if (heli.flares < FLARES && (heli.flareTimer += dt) > heli.flareEvery) {
       heli.flares++;
@@ -74,14 +85,30 @@ export const helicopterMethods = {
       heli.flares--;
       this.emit('flare', { u: heli });
       heli.decoy = 2.2;
-      for (const missile of this.missiles) {
-        if (missile.foe && missile.target === heli && dist(missile, heli) < 520) {
-          missile.target = null;
-          missile.fool = V3(heli.x - heli.vx, heli.y - 20, heli.z - heli.vz);
-        }
-      }
+      this.foolMissiles(heli);
     }
     heli.decoy = Math.max(0, (heli.decoy || 0) - dt);
+  },
+
+  foolMissiles(heli) {
+    const chasing = this.missiles.filter((m) => m.foe && m.target === heli);
+    let result = null;
+    for (const missile of chasing) {
+      const left = secondsToHit(missile, heli);
+      if (left > FLARE.early || left < FLARE.late) {
+        result ||= left < FLARE.late ? 'Flares too late' : 'Flares too early';
+      } else if (missile.wise || Math.random() > FLARE.chance) {
+        missile.wise = true; // it saw through them
+        result = 'The missile ignored the flares';
+      } else {
+        missile.target = null;
+        missile.fooled = true;
+        missile.fool = V3(heli.x - heli.vx, heli.y - 20, heli.z - heli.vz);
+      }
+    }
+    if (result) {
+      this.note(result, 'hawk', 'warn');
+    }
   },
 
   /** Hovering low by a tank or the home pad repairs, rearms and refills flares. Captured bases do it slowly. */
@@ -100,7 +127,7 @@ export const helicopterMethods = {
     if (heli.service && heli.last > 3) {
       const rate = heli.slowService ? OUTPOST_RATE : 1;
       heli.ammo = Math.min(heli.ammoMax, heli.ammo + dt * 90 * rate);
-      heli.hp = Math.min(heli.max, heli.hp + dt * (near && !home ? 26 : 45 * rate));
+      heli.hp = Math.min(heli.max, heli.hp + dt * (near && !home ? REPAIR.beside : REPAIR.hawk * rate));
       if (heli.flares < FLARES) {
         heli.flareTimer += dt * 3 * rate;
       }
@@ -113,47 +140,57 @@ export const helicopterMethods = {
   fireHelicopterGun(heli) {
     const sin = Math.sin(heli.yaw);
     const cos = Math.cos(heli.yaw);
-    this.spaceShots(heli, 0.1);
+    this.spaceShots(heli, GUNS.hawk.every);
     heli.ammo--;
     const muzzle = V3(heli.x + sin * 4.6, heli.y - 1.4, heli.z + cos * 4.6);
     this.shoot(heli, muzzle, this.gunAimPoint(heli, muzzle, SPEED.hawk), {
       kind: 'auto',
       range: RANGE.hawk,
-      dmg: 11 * heli.gunPower,
+      dmg: GUNS.hawk.dmg * heli.gunPower,
       v: SPEED.hawk,
       spread: 0.0055,
-      splash: 1.6,
+      splash: GUNS.hawk.splash,
     });
     heli.loud = 1;
   },
 
   /** Speed, height, turning and leaning. */
+  /** The speed to steer for in a direction: what the pilot wants, but the last part above cruising speed only builds up slowly. */
+  speedInReach(heli, x, z, wanted, response) {
+    const { cruise, push } = HELICOPTER;
+    const now = heli.vx * x + heli.vz * z;
+    return Math.min(wanted, Math.max(cruise + push / response, now + push / response));
+  },
   flyHelicopter(heli, input, dt) {
     const world = this.world;
     const heavy = heli.hook ? (heli.hook.tank ? 0.5 : 0.8) : 1;
     const top = heli.topSpeed * heavy;
     const forward = V3(Math.sin(heli.look), 0, Math.cos(heli.look));
     const wind = this.weather.push;
-    const wantX = (forward.x * -input.move[1] - forward.z * input.move[0]) * top + wind.x;
-    const wantZ = (forward.z * -input.move[1] + forward.x * input.move[0]) * top + wind.z;
-    const blend = 1 - Math.exp(-dt * (Math.hypot(...input.move) > 0.1 ? 1.15 : 1.5));
+    const wayX = forward.x * -input.move[1] - forward.z * input.move[0];
+    const wayZ = forward.z * -input.move[1] + forward.x * input.move[0];
+    const stick = Math.hypot(...input.move);
+    const response = stick > 0.1 ? 1.15 : 1.5;
+    const reach = this.speedInReach(heli, wayX / (stick || 1), wayZ / (stick || 1), top * stick, response);
+    const wantX = (wayX / (stick || 1)) * reach + wind.x;
+    const wantZ = (wayZ / (stick || 1)) * reach + wind.z;
+    const blend = 1 - Math.exp(-dt * response);
     const gainX = (wantX - heli.vx) * blend;
     const gainZ = (wantZ - heli.vz) * blend;
     heli.vx += gainX;
     heli.vz += gainZ;
     heli.vy = approach(
       heli.vy,
-      ((input.down.rb ? 1 : 0) - (input.down.lb ? 1 : 0)) * 22 * (heli.hook ? 0.75 : 1),
+      ((input.down.rb ? 1 : 0) - (input.down.lb ? 1 : 0)) * HELICOPTER.climb * (heli.hook ? 0.75 : 1),
       1 - Math.exp(-dt * 2.4),
     );
     heli.x = clamp(heli.x + heli.vx * dt, -RIM, RIM);
     heli.z = clamp(heli.z + heli.vz * dt, -RIM, RIM);
     heli.y += heli.vy * dt;
-    const ground = Math.max(
-      0,
-      world.groundAt(heli.x, heli.z),
-      world.groundAt(heli.x + heli.vx * 0.5, heli.z + heli.vz * 0.5),
+    const heights = [0, 0.25, 0.5, 0.75].map((t) =>
+      world.groundAt(heli.x + heli.vx * t, heli.z + heli.vz * t),
     );
+    const ground = Math.max(0, ...heights); // it rises in time for the hills it is flying towards
     const floor =
       ground + lerp(3, 12, clamp(world.forestAt(heli.x, heli.z) * 1.4, 0, 1)) + (heli.hook ? 9 : 0);
     const roof = world

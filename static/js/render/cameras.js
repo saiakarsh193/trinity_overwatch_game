@@ -119,8 +119,9 @@ export const cameraMethods = {
 
   /** Light columns and sector borders as this player should see them. */
   showBeacons(unit, camera, hot) {
+    const lit = hot ? 1 : 1 - 0.4 * this.game.darkness(); // they glow, so at night less is enough
     if (this.border) {
-      this.border.visible = !hot;
+      this.border.material.uniforms.opacity.value = lit;
     }
     for (const { m, t } of this.beacons || []) {
       const far = Math.hypot(m.position.x - camera.position.x, m.position.z - camera.position.z);
@@ -136,9 +137,9 @@ export const cameraMethods = {
         m.material.color.set(ours ? OURS : this.game.isContested(t) ? '#7dff8a' : '#ff4a2a');
       }
       if (t.fence) {
-        t.fence.visible = !hot;
+        t.fence.material.uniforms.opacity.value = lit;
         if (t.done) {
-          t.fence.material.color.set(OURS);
+          t.fence.material.uniforms.color.value.set(OURS);
         }
       }
       m.visible = !unit?.zoom && !hot;

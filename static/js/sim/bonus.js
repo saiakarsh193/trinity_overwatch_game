@@ -1,23 +1,26 @@
 // Bonus objectives: one per sector, optional. Meeting it before the capture earns everyone a second upgrade pick.
 
-/** Seconds to capture a sector for the "fast" bonus, from when someone first enters it. */
-const FAST = 480;
+import { BONUS } from './config.js';
 
 /** goal: how many are needed, if it is a count. text: shown on entering. short: the line on screen while it is open. */
 export const BONUSES = {
   fast: {
-    text: 'capture it within 8 minutes',
+    text: `capture it within ${BONUS.fast / 60} minutes`,
     short: (bonus, time) => {
-      const left = Math.max(0, Math.ceil(FAST - (time - bonus.since)));
+      const left = Math.max(0, Math.ceil(BONUS.fast - (time - bonus.since)));
       return `${Math.floor(left / 60)}:${`${left % 60}`.padStart(2, '0')} left`;
     },
   },
   safe: { text: 'lose no vehicle there', short: () => 'no losses' },
-  fused: { goal: 5, text: 'see 5 enemies with both sensors', short: (b) => `fused ${b.count} of 5` },
+  fused: {
+    goal: BONUS.fused,
+    text: `see ${BONUS.fused} enemies with both sensors`,
+    short: (b) => `fused ${b.count} of ${BONUS.fused}`,
+  },
   missiles: {
-    goal: 4,
-    text: 'destroy 4 enemies with guided missiles',
-    short: (b) => `missiles ${b.count} of 4`,
+    goal: BONUS.missiles,
+    text: `destroy ${BONUS.missiles} enemies with guided missiles`,
+    short: (b) => `missiles ${b.count} of ${BONUS.missiles}`,
   },
   steady: { text: 'raise the flag without letting it slip', short: () => 'no slipping' },
 };
@@ -41,7 +44,7 @@ export const bonusMethods = {
       if (sector.done || bonus.missed || bonus.since === null) {
         continue;
       }
-      const late = bonus.kind === 'fast' && this.time - bonus.since > FAST;
+      const late = bonus.kind === 'fast' && this.time - bonus.since > BONUS.fast;
       const slipped = bonus.kind === 'steady' && flag.state === 'slipping';
       if (late || slipped) {
         this.missBonus(sector);
