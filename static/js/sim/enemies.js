@@ -60,7 +60,7 @@ export const enemyMethods = {
     let score = 1e9;
     this.units.forEach((unit, i) => {
       enemy.sees[i] = false;
-      if (unit.hp <= 0 || this.isHidden(unit)) {
+      if (unit.hp <= 0 || this.hidesFrom(enemy, unit)) {
         return;
       }
       if (spec.sam && !this.inSectorOf(enemy, unit)) {
@@ -123,7 +123,9 @@ export const enemyMethods = {
           this.emit('alerted', { e: enemy });
         }
         enemy.group.alert = 22;
-        enemy.group.last = { x: best.x, z: best.z };
+        if (best !== this.ghost) {
+          enemy.group.last = { x: best.x, z: best.z };
+        }
         enemy.target = best;
       }
     } else {
@@ -158,6 +160,9 @@ export const enemyMethods = {
       const [sin, cos] = [Math.sin(boss.yaw), Math.cos(boss.yaw)];
       goal = { x: boss.x - sin * back + cos * side, z: boss.z - cos * back - sin * side };
       stop = enemy.slot ? 12 : 35;
+    } else if (enemy.onGhost > 0 && spec.gun?.land) {
+      goal = this.ghost; // lost sight of it: keep coming
+      stop = 15;
     } else if (group.alert > 0 && group.last && (spec.gun || enemy.drive)) {
       goal = group.last;
       stop = group.last.search ? 15 : 60;
@@ -383,9 +388,10 @@ export const enemyMethods = {
   updateArtillery(enemy, dt) {
     const gun = enemy.spec.arty;
     const target =
-      this.tanks.filter((t) => t.hp > 0 && t.spotted).sort((p, q) => flat(p, enemy) - flat(q, enemy))[0] ||
-      this.hammer;
-    const seen = target.hp > 0 && target.spotted;
+      this.tanks
+        .filter((t) => t.hp > 0 && t.spotted && !this.hidesFrom(enemy, t))
+        .sort((p, q) => flat(p, enemy) - flat(q, enemy))[0] || this.hammer;
+    const seen = target.hp > 0 && target.spotted && !this.hidesFrom(enemy, target);
     const distance = flat(enemy, target);
     enemy.gunPitch = approach(enemy.gunPitch, seen ? 0.85 : 0.2, dt);
     if (seen) {
@@ -423,7 +429,7 @@ export const enemyMethods = {
       enemy.target ||
       (enemy.group.wave && this.world.hq) ||
       this.units
-        .filter((u) => u.hp > 0 && !this.isHidden(u))
+        .filter((u) => u.hp > 0 && !this.hidesFrom(enemy, u))
         .sort((a, b) => dist(a, enemy) - dist(b, enemy))[0];
     if (!target) {
       return;

@@ -1,13 +1,13 @@
 // Every balance number: ranges, vehicles, enemies, bases, difficulty and operation length.
 
 /** Every ground enemy detects the Ghost at once within `near` metres of its hull, and after `seconds` within `far`.
- * Being spotted or using a weapon gives it away: for `heardFor` seconds they detect it at once within `heard`. Aircraft and scenery never do. */
+ * The enemy that detects it, or that it hits, goes after it for `huntFor` seconds, with every enemy within `help` metres of that one. */
 export const STEALTH = {
   near: 25,
   far: 35,
   seconds: 2,
-  heard: 70,
-  heardFor: 10,
+  help: 20,
+  huntFor: 10,
 };
 
 /** How far each player weapon reaches, in metres. Shells and bullets stop there. heavyMg: the Ghost's machine gun. missile: the tank's laser-guided missiles, measured from the tank. */

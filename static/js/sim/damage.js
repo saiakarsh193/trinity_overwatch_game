@@ -41,10 +41,13 @@ export const damageMethods = {
         target.group.alert = Math.max(target.group.alert, 20);
       }
       if (attacker && !attacker.foe) {
-        if (!this.isHidden(attacker)) {
+        if (attacker === this.ghost) {
+          this.sendAfterGhost(target);
+          if (target.group.guards) {
+            this.searchFor(attacker, target.group);
+          }
+        } else {
           target.group.last = { x: attacker.x, z: attacker.z };
-        } else if (target.group.guards) {
-          this.searchFor(attacker, target.group);
         }
         if (attacker.kind !== 'escort') {
           this.emit('hitmark', { by: attacker, e: target, kill: target.hp <= 0 });

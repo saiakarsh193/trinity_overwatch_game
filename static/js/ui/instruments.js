@@ -95,17 +95,11 @@ export const instrumentMethods = {
       this.antiAirRack(unit, x, y, slung);
     } else {
       this.text(
-        unit.exposed
-          ? 'Detected'
-          : unit.beside
-            ? 'Too close'
-            : unit.heard > 0
-              ? `Hidden, ring wide ${Math.ceil(unit.heard)} s`
-              : 'Hidden',
+        unit.exposed ? `Hunted, ${Math.ceil(unit.hunted)} s` : unit.beside ? 'Too close' : 'Hidden',
         x + em * (unit.rackMax * 3.1 + 2),
         y - em * 10,
         em * 2.6,
-        unit.exposed ? FOE : unit.beside || unit.heard > 0 ? WARN : LASER,
+        unit.exposed ? FOE : unit.beside ? WARN : LASER,
       );
     }
     const vx = width - em * 28;

@@ -57,7 +57,7 @@ export const guardMethods = {
     return !!world.nav[world.cellOf(p.x, p.z)] && world.heightAt(p.x, p.z) > 1;
   },
 
-  /** A hidden attacker is not seen, but guards search where the shot came from. */
+  /** Guards search where a shot of the Ghost came from, even those that do not know where it is. */
   searchFor(attacker, group) {
     const off = () => (Math.random() - 0.5) * 2 * GUARDS.guess;
     group.alert = 22;

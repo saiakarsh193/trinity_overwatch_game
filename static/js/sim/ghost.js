@@ -1,6 +1,6 @@
 // The third player's Ghost: heavy machine gun, small unguided missile and jammer scan.
 import { GUNS, RADAR, RANGE, SMALL_MISSILE, SPEED, STEALTH } from './config.js';
-import { V3, flat } from './geometry.js';
+import { V3, dist, flat } from './geometry.js';
 
 export const ghostMethods = {
   /** Aircraft and scenery (fuel tanks, decoys) never notice the Ghost. */
@@ -8,34 +8,45 @@ export const ghostMethods = {
     return !enemy.spec.air && !enemy.spec.prop;
   },
 
-  /** Ground enemies detect the Ghost: at once when very close, after a moment a little further out, and at once from much further after it was spotted or used a weapon. */
+  /** Ground enemies detect the Ghost at once when very close, and after a moment a little further out. Nobody else knows about it, except those who are told. */
   updateStealth(dt) {
     const { ghost } = this;
     if (!ghost) {
       return;
     }
-    ghost.heard = Math.max(0, ghost.heard - dt);
-    const near = ghost.heard > 0 ? STEALTH.heard : STEALTH.near;
-    let gap = Infinity;
-    for (const enemy of ghost.hp > 0 ? this.alive : []) {
+    const close = [];
+    for (const enemy of this.alive) {
+      enemy.onGhost = ghost.hp > 0 ? Math.max(0, (enemy.onGhost || 0) - dt) : 0;
       const height = Math.abs(enemy.y - ghost.y);
-      if (this.canDetectGhost(enemy) && (height < 8 || ghost.heard > 0)) {
-        gap = Math.min(gap, Math.hypot(flat(enemy, ghost), height) - enemy.r);
+      if (ghost.hp > 0 && height < 8 && this.canDetectGhost(enemy)) {
+        const gap = Math.hypot(flat(enemy, ghost), height) - enemy.r;
+        if (gap < STEALTH.far) {
+          close.push({ enemy, gap });
+        }
       }
     }
-    ghost.beside = gap < STEALTH.far ? ghost.beside + dt : 0;
-    if (gap < near) {
-      ghost.beside = Math.max(ghost.beside, ghost.hideFor + dt);
+    ghost.beside = close.length ? ghost.beside + dt : 0;
+    for (const { enemy, gap } of close) {
+      if (gap < STEALTH.near || ghost.beside > ghost.hideFor) {
+        this.sendAfterGhost(enemy);
+      }
     }
-    ghost.exposed = ghost.beside > ghost.hideFor;
-    if (ghost.exposed && gap < STEALTH.far) {
-      ghost.heard = STEALTH.heardFor; // spotted: the wide ring lasts until it has kept away for a while
+    ghost.hunted = Math.max(0, ...this.alive.map((enemy) => enemy.onGhost));
+    ghost.exposed = ghost.hunted > 0;
+  },
+
+  /** This enemy found the Ghost or was hit by it: it goes after the Ghost, and so does every enemy right beside it. */
+  sendAfterGhost(enemy) {
+    for (const other of this.alive) {
+      if (!other.spec.prop && dist(other, enemy) <= STEALTH.help) {
+        other.onGhost = STEALTH.huntFor;
+      }
     }
   },
 
-  /** Is this unit impossible for enemies to detect right now? */
-  isHidden(unit) {
-    return !!this.ghost && unit === this.ghost && !unit.exposed;
+  /** Does this enemy have no idea where this unit is? Only ever true for the Ghost. */
+  hidesFrom(enemy, unit) {
+    return !!this.ghost && unit === this.ghost && !(enemy.onGhost > 0);
   },
 
   /** Small missile of the Ghost and the helicopter. `aim` is a point, or null to fire along `dir`. */
@@ -48,7 +59,6 @@ export const ghostMethods = {
       return;
     }
     unit.rack--;
-    unit.heard = STEALTH.heardFor; // matters for the Ghost only
     unit.launchTimer = SMALL_MISSILE.wait;
     unit.recoil = 0.6;
     unit.shot = 0;
@@ -74,7 +84,6 @@ export const ghostMethods = {
         ghost.heat = 0.4;
       }
       ghost.shot = 0;
-      ghost.heard = STEALTH.heardFor;
       const mgMuzzle = V3(
         ghost.x + Math.sin(ghost.look) * 2.2,
         ghost.y + 2.8,

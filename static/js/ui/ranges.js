@@ -38,11 +38,6 @@ export function rangeKinds(kind) {
       ? [
           { name: `Detected at once, ${STEALTH.near} m`, color: FOE, legendOnly: true },
           { name: `Detected in ${STEALTH.seconds} s, ${STEALTH.far} m`, color: WARN, legendOnly: true },
-          {
-            name: `After firing or being spotted: at once, ${STEALTH.heard} m`,
-            color: FOE,
-            legendOnly: true,
-          },
         ]
       : []),
   ];

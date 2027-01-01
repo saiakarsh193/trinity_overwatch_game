@@ -220,7 +220,11 @@ const stealth = () =>
     [
       ['Detected at once', `within ${m(STEALTH.near)}`, NONE],
       ['Detected after a moment', `within ${m(STEALTH.far)}`, s(STEALTH.seconds)],
-      ['After firing or being spotted', `at once within ${m(STEALTH.heard)}`, `lasts ${s(STEALTH.heardFor)}`],
+      [
+        'Joining the enemy you hit, or that detected you',
+        `within ${m(STEALTH.help)} of it`,
+        `for ${s(STEALTH.huntFor)}`,
+      ],
     ],
   );
 

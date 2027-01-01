@@ -171,7 +171,7 @@ export const upgradeMethods = {
         smokeRepair: 0,
         medic: 0,
         beside: 0,
-        heard: 0,
+        hunted: 0,
         exposed: false,
         hideFor: STEALTH.seconds,
       });

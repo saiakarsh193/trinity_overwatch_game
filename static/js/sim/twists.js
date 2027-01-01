@@ -68,7 +68,7 @@ export const twistMethods = {
 
   launchFromNest(nest, dt) {
     const near = this.units.some(
-      (u) => u.hp > 0 && !this.isHidden(u) && flat(u, nest) < nest.spec.nest.range,
+      (u) => u.hp > 0 && !this.hidesFrom(nest, u) && flat(u, nest) < nest.spec.nest.range,
     );
     const sector = this.sectorAt(nest);
     if (!near || sector?.done || (nest.launchTimer = (nest.launchTimer ?? 6) - dt) > 0) {
